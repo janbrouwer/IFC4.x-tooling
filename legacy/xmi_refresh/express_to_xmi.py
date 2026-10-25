@@ -104,6 +104,15 @@ class input_based_package_resolver(package_resolver):
         return xmi_model.name.upper(), v
 
 
+class ifcdoc_folder_package_resolver(package_resolver):
+    def __init__(self, ifcdoc_dir):
+        declarations = Path(ifcdoc_dir).glob("Sections/*/Schemas/*/*/*")
+        self.schemas = {path.name: path.parts[-3] for path in declarations if path.is_dir()}
+
+    def resolve(self, entity_name, xmi_model) -> tuple[str, ...]:
+        return xmi_model.name.upper(), self.schemas[entity_name]
+
+
 class deprecated_entity_provider:
     def is_deprecated(self, entity_name) -> bool:
         ...
@@ -542,6 +551,8 @@ if __name__ == "__main__":
     parser.add_argument('--express', help='Express schema file')
     parser.add_argument('--entity-names', help='Express schema entity names to filter on', nargs='+')
     parser.add_argument('--ea', help='Enterprise Architect .xmi file to resolve containing package and deprecated entities')
+    parser.add_argument('--ifcdoc-dir', help='IfcDoc folder export, resolves containing package and deprecated entities')
+    parser.add_argument('--model-name', default='ifc4x3_add2', help='Name of the generated model')
     parser.add_argument('--json', help='JSON file containing a single top-level array of deprecated entity names')
     parser.add_argument('--psd', nargs='+', action='append', help='One or more directories, glob patterns or single XML file paths for property set definitions')
     parser.add_argument('--modify', nargs='?', const=str(MODIFY_WORKBOOK), help='Apply property updates from a workbook (.xlsx) or CSV file (.csv)')
@@ -557,6 +568,8 @@ if __name__ == "__main__":
         orig_xmi = xmi_parse.parse_xmi(args.ea)
         pr = old_xmi_based_package_resolver(orig_xmi)
         de = old_xmi_based_deprecated_entity_provider(orig_xmi)
+    elif args.ifcdoc_dir:
+        pr = ifcdoc_folder_package_resolver(args.ifcdoc_dir)
     elif args.json:
         de = json_file_based_deprecated_entity_provider(args.json)
     if pr is None:
@@ -565,9 +578,9 @@ if __name__ == "__main__":
         de = nothing_deprecated_entity_provider()
     
     if args.input:
-        cv = converter(pr, 'ifc4x3_add2', args.input)
+        cv = converter(pr, args.model_name, args.input)
     else:
-        cv = converter(pr, 'ifc4x3_add2')
+        cv = converter(pr, args.model_name)
     if args.express:
         nf = None
         if args.entity_names:
