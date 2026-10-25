@@ -415,7 +415,8 @@ class converter:
                 if ent not in ent_names:
                     continue
                 print(ent, nm, ty, stmt)
-                self.M.by_name(ent).attr(nm, self.M.by_name(ty.split(" ")[-1]), derived=" := ".join((ty, stmt)))
+                type_name = ty.split(" ")[-1]
+                self.M.by_name(ent).attr(nm, self.M.by_name(type_name) or self.M.by_name(type_name.lower()), derived=" := ".join((ty, stmt)))
 
         for i, di in enumerate((wheres, uniques)):
             for ent, vs in di.items():

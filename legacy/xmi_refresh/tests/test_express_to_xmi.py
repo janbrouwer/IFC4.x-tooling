@@ -22,3 +22,21 @@ def test_ifcdoc_folder_resolver_raises_on_unknown_name(tmp_path):
     (tmp_path / "Sections").mkdir()
     with pytest.raises(KeyError, match="IfcNope"):
         express_to_xmi.ifcdoc_folder_package_resolver(tmp_path).resolve("IfcNope", types.SimpleNamespace(name="x"))
+
+
+@pytest.fixture(scope="module")
+def converted_integer_schema(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("ifcdoc")
+    (folder / "Sections" / "S" / "Schemas" / "P" / "Entities" / "A").mkdir(parents=True)
+    schema = folder / "t.exp"
+    schema.write_text("SCHEMA T;\nENTITY A;\n X : INTEGER;\nDERIVE\n Dim : INTEGER := 3;\nEND_ENTITY;\nEND_SCHEMA;\n")
+    cv = express_to_xmi.converter(express_to_xmi.ifcdoc_folder_package_resolver(folder), "t")
+    cv.convert_express_to_xmi(str(schema), express_to_xmi.nothing_deprecated_entity_provider())
+    return cv
+
+
+def test_derived_simple_type_resolves_like_explicit_attribute(converted_integer_schema):
+    attributes = {a.name: a for a in converted_integer_schema.M.by_name("A").attributes}
+    assert attributes["Dim"].type is not None
+    assert attributes["Dim"].type is attributes["X"].type
+
