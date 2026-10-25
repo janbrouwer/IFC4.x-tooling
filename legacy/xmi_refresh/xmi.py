@@ -1301,6 +1301,8 @@ class ModelSet:
     def save(self, directory: str | Path | None = None) -> None:
         rendered = self.validate()
         directory = Path(directory) if directory is not None else None
+        if directory is not None:
+            directory.mkdir(parents=True, exist_ok=True)
         for model, xml in rendered:
             path = (
                 directory / f"{model.name}.uml"

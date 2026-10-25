@@ -40,3 +40,7 @@ def test_derived_simple_type_resolves_like_explicit_attribute(converted_integer_
     assert attributes["Dim"].type is not None
     assert attributes["Dim"].type is attributes["X"].type
 
+
+def test_save_writes_into_given_output_directory(converted_integer_schema, tmp_path):
+    converted_integer_schema.save(tmp_path / "out")
+    assert (tmp_path / "out" / "t.uml").exists()

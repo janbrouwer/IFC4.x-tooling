@@ -542,8 +542,8 @@ class converter:
                 except KeyError:
                     continue
 
-    def save(self):
-        self.models.save(self.filepath.parent if self.filepath is not None else None)
+    def save(self, output=None):
+        self.models.save(output or (self.filepath.parent if self.filepath is not None else None))
 
 if __name__ == "__main__":
     import argparse
@@ -558,7 +558,7 @@ if __name__ == "__main__":
     parser.add_argument('--psd', nargs='+', action='append', help='One or more directories, glob patterns or single XML file paths for property set definitions')
     parser.add_argument('--modify', nargs='?', const=str(MODIFY_WORKBOOK), help='Apply property updates from a workbook (.xlsx) or CSV file (.csv)')
     parser.add_argument('--modify-sheet', default=MODIFY_SHEET, help='Workbook sheet to use with --modify (ignored for CSV input)')
-    parser.add_argument('--output', help='Output UML file')
+    parser.add_argument('--output', help='Output directory for the UML files')
     args = parser.parse_args()
 
     if args.modify and not args.input:
@@ -592,5 +592,5 @@ if __name__ == "__main__":
             cv.write_properties(pset_pattern)
     if args.modify:
         cv.modify_properties(args.modify, args.modify_sheet)
-    cv.save()
+    cv.save(args.output)
     os._exit(0)
