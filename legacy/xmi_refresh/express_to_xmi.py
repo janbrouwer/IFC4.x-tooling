@@ -133,9 +133,13 @@ class json_file_based_deprecated_entity_provider(deprecated_entity_provider):
     def is_deprecated(self, entity_name) -> bool:
         return entity_name in self.deprecated_entities
 
+ROOT_TAG = re.compile(r"<Doc\w+\b[^>]*>")
+
 class ifcdoc_folder_deprecated_entity_provider(deprecated_entity_provider):
     def __init__(self, ifcdoc_dir):
-        roots = (ET.parse(fn).getroot() for fn in Path(ifcdoc_dir).glob("Sections/*/Schemas/*/*/*/Doc*.xml"))
+        # only the root tag is parsed: IfcDoc bodies may hold HTML entities that XML rejects
+        heads = (ROOT_TAG.search(fn.read_text(encoding="utf-8-sig")).group() for fn in Path(ifcdoc_dir).glob("Sections/*/Schemas/*/*/*/Doc*.xml"))
+        roots = (ET.fromstring(head.rstrip("/>") + "/>") for head in heads)
         self.deprecated_entities = {root.get("Name") for root in roots if root.get("Status") == "Deprecated"}
 
     def is_deprecated(self, entity_name) -> bool:

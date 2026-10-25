@@ -59,3 +59,10 @@ def test_ifcdoc_folder_deprecation_reads_status_of_each_declaration(tmp_path):
     assert provider.is_deprecated("IfcProxy")
     assert not provider.is_deprecated("IfcWall")
     assert provider.is_deprecated("IfcWallTypeEnum")
+
+
+def test_ifcdoc_folder_deprecation_ignores_html_entities_in_the_body(tmp_path):
+    entity = tmp_path / "Sections" / "Shared" / "Schemas" / "IfcKernel" / "Entities" / "IfcProxy"
+    entity.mkdir(parents=True)
+    (entity / "DocEntity.xml").write_text('<DocEntity Name="IfcProxy" Status="Deprecated">\n<Documentation>NOTE&nbsp;</Documentation>\n</DocEntity>')
+    assert express_to_xmi.ifcdoc_folder_deprecated_entity_provider(tmp_path).is_deprecated("IfcProxy")
