@@ -3,6 +3,7 @@ import csv
 import glob
 import json
 import os
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Mapping, Optional
 
@@ -128,6 +129,14 @@ class old_xmi_based_deprecated_entity_provider(deprecated_entity_provider):
 class json_file_based_deprecated_entity_provider(deprecated_entity_provider):
     def __init__(self, fn):
         self.deprecated_entities = json.load(open(fn, encoding='utf-8'))
+
+    def is_deprecated(self, entity_name) -> bool:
+        return entity_name in self.deprecated_entities
+
+class ifcdoc_folder_deprecated_entity_provider(deprecated_entity_provider):
+    def __init__(self, ifcdoc_dir):
+        roots = (ET.parse(fn).getroot() for fn in Path(ifcdoc_dir).glob("Sections/*/Schemas/*/*/*/Doc*.xml"))
+        self.deprecated_entities = {root.get("Name") for root in roots if root.get("Status") == "Deprecated"}
 
     def is_deprecated(self, entity_name) -> bool:
         return entity_name in self.deprecated_entities
@@ -571,6 +580,7 @@ if __name__ == "__main__":
         de = old_xmi_based_deprecated_entity_provider(orig_xmi)
     elif args.ifcdoc_dir:
         pr = ifcdoc_folder_package_resolver(args.ifcdoc_dir)
+        de = json_file_based_deprecated_entity_provider(args.json) if args.json else ifcdoc_folder_deprecated_entity_provider(args.ifcdoc_dir)
     elif args.json:
         de = json_file_based_deprecated_entity_provider(args.json)
     if pr is None:

@@ -44,3 +44,18 @@ def test_derived_simple_type_resolves_like_explicit_attribute(converted_integer_
 def test_save_writes_into_given_output_directory(converted_integer_schema, tmp_path):
     converted_integer_schema.save(tmp_path / "out")
     assert (tmp_path / "out" / "t.uml").exists()
+
+
+def test_ifcdoc_folder_deprecation_reads_status_of_each_declaration(tmp_path):
+    schema = tmp_path / "Sections" / "Shared" / "Schemas" / "IfcKernel"
+    for kind, name, document, status in (
+        ("Entities", "IfcProxy", "DocEntity", ' Status="Deprecated"'),
+        ("Entities", "IfcWall", "DocEntity", ""),
+        ("Types", "IfcWallTypeEnum", "DocEnumeration", ' Status="Deprecated"'),
+    ):
+        (schema / kind / name).mkdir(parents=True)
+        (schema / kind / name / f"{document}.xml").write_text(f'<{document} Name="{name}"{status}/>')
+    provider = express_to_xmi.ifcdoc_folder_deprecated_entity_provider(tmp_path)
+    assert provider.is_deprecated("IfcProxy")
+    assert not provider.is_deprecated("IfcWall")
+    assert provider.is_deprecated("IfcWallTypeEnum")
