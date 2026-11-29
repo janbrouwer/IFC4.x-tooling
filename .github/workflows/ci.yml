@@ -1,8 +1,7 @@
 # Checks every change to the tooling against the specification, without publishing:
 #   build                    the steps of publish-output.yml in IFC4.x-development
 #   pr-validation-commands   the commands of pr-validation.yml in IFC4.x-development
-# After a push to main it starts that publish workflow, because a change here is
-# not seen by the content repository. Keep the steps in line with those two files.
+# Keep the steps in line with those two files.
 
 name: CI
 
@@ -11,6 +10,7 @@ on:
   push:
     branches:
       - main
+      - split-main
   workflow_dispatch:
 
 permissions:
@@ -296,24 +296,3 @@ jobs:
           mkdir -p output
           python code/validate_schema_shacl.py
           [ -f output/shacl-result.md ]
-
-  start-publish:
-    needs: [build, pr-validation-commands]
-    if: ${{ github.event_name == 'push' && github.repository == 'Ghesselink/IFC4.x-tooling' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Start the publish workflow in IFC4.x-development
-        shell: bash
-        env:
-          # a token that may start workflows in IFC4.x-development (Actions: read and write)
-          GH_TOKEN: ${{ secrets.CONTENT_REPO_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::No CONTENT_REPO_TOKEN secret. Run 'Publish IFC4.3 Output' in the content repository by hand to publish with this revision."
-            exit 0
-          fi
-          # fork test: the content branches of the prototype
-          for ref in preview/tooling-split-3 preview/tooling-split-44; do
-            gh workflow run publish-output.yml --repo Ghesselink/IFC4.3.x-development --ref "$ref"
-          done
