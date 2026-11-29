@@ -16,7 +16,7 @@ from collections import defaultdict
 from generators.util.xmi_document import fix_schema_name
 from generators.util.md import markdown_attribute_parser
 from fetch_reference_schemas import RELEASES
-from version import version_tuple
+from generators.util.version import version_tuple
 
 import markdown
 import bs4

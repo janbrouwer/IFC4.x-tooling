@@ -138,7 +138,7 @@ def copy_release(release, checkout, target):
 
 def fetch(repo_dir, checkout=None):
     os.environ["REPO_DIR"] = repo_dir
-    from version import version_tuple
+    from generators.util.version import version_tuple
 
     target = os.path.join(repo_dir, "reference_schemas")
     os.makedirs(target, exist_ok=True)

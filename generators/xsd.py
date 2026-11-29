@@ -41,9 +41,7 @@ express_xsd_mapping = {
     'logical': 'ifc:logical',
 }
 
-CODE_DIR = Path(__file__).resolve().parents[1]
-
-conf = xml_dict.read(str(CODE_DIR / "IFC4_conf.xml"))
+conf = xml_dict.read(str(Path(__file__).with_name("IFC4_conf.xml")))
 entity_configuration = {
     c.attributes['select']:\
     {cc.attributes['select']:cc.attributes for cc in c.children if cc.tag.endswith('attribute') or cc.tag.endswith('inverse') } \

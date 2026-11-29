@@ -1,4 +1,4 @@
-from version import target_repo, target_branch
+from .version import target_repo, target_branch
 REPO_URL = f"https://github.com/{target_repo}/edit/{target_branch}/"
 
 import csv
@@ -17,7 +17,7 @@ from collections import defaultdict, namedtuple, Counter
 from typing import Union
 
 from . import xmi
-import express
+from . import express
 
 from .md import markdown_attribute_parser
 
@@ -31,8 +31,8 @@ is_package = os.environ.get('PACKAGE', '0') == '1'
 if is_package or is_iso:
     SCHEMA_NAME = "IFC4X3_ADD2"
 else:
-    # derived in code/version.py
-    from version import schema_name as SCHEMA_NAME
+    # derived in generators/util/version.py
+    from .version import schema_name as SCHEMA_NAME
 
 def unescape(s):
     # @todo this is bizarre encoding, what happened here?

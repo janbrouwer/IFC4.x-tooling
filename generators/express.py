@@ -2,7 +2,7 @@ import argparse
 import logging
 from pathlib import Path
 
-import express
+from .util import express
 
 from .util.xmi_document import SCHEMA_NAME, xmi_document
 

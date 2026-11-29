@@ -4,7 +4,7 @@ from pathlib import Path
 
 import wordninja
 
-from extract_definition import MARKER
+MARKER = "\n\n<!-- end of short definition -->\n"
 
 _corrections = json.loads(
     Path(__file__).with_name("name_corrections.json").read_text("utf-8")
