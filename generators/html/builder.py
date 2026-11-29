@@ -33,9 +33,9 @@ from .search import SearchIndexBuilder
 from . import translate
 from ..util.xmi_document import SCHEMA_NAME
 from ..util import md as mdp
-from git_history import page_history
+from .git_history import page_history
 
-from version import target_branch as REPO_BRANCH
+from ..util.version import target_branch as REPO_BRANCH
 REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../"))
 DOC_ANNOTATION_PATTERN = re.compile(r"\{\s*\..+?\}")
 
@@ -234,7 +234,7 @@ class StaticTemplateRenderer(markdown_mixin):
         self.config = config
         self.structure = structure or {}
         self.name_to_number = name_to_number or {}
-        self.version = importlib.import_module("version")
+        self.version = importlib.import_module("generators.util.version")
         self.examples_repo_root = (config.repo_root.parent / "examples").resolve()
         self.examples_models_root = (self.examples_repo_root / "models").resolve()
         self.listing_payloads = listing_payloads or {"references": [], "figures": [], "tables": []}
@@ -422,7 +422,7 @@ class StaticTemplateRenderer(markdown_mixin):
         return template.render(self._template_context(**context))
 
     def _template_context(self, **context) -> dict:
-        import version
+        from ..util import version
         """
         >>> from matplotlib import cm, colors
         >>> [colors.to_hex(c) for c in cm.Pastel1.colors][0:3]
