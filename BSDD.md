@@ -35,7 +35,7 @@ flowchart LR
   Root["<span style='display:inline-block;width:250px'>IfcRoot<br/>top of the chain</span>"]:::spine --> ObjDef["<span style='display:inline-block;width:250px'>IfcObjectDefinition<br/>parent of the anchors</span>"]:::spine
   Root --> Rel["<span style='display:inline-block;width:250px'>IfcRelationship<br/>not a class</span>"]:::out
   Root --> PDef["<span style='display:inline-block;width:250px'>IfcPropertyDefinition<br/>not a class</span>"]:::out --> PSD["<span style='display:inline-block;width:250px'>IfcPropertySetDefinition<br/>not a class</span>"]:::out
-  PSD --> PSet["<span style='display:inline-block;width:250px'>IfcPropertySet, ...<br/>not a class</span>"]:::out -. template .-> Psets["<span style='display:inline-block;width:250px'>Pset_*, Qto_* templates<br/>as PropertySet attribute</span>"]:::out
+  PSD --> PSet["<span style='display:inline-block;width:250px'>IfcPropertySet, ...<br/>not a class</span>"]:::out -. template .-> Psets["<span style='display:inline-block;width:250px'>GroupOfProperties classes<br/>HasReference to classes they apply to</span>"]:::child
   ObjDef --> TObj["<span style='display:inline-block;width:250px'>IfcTypeObject<br/>not a class</span>"]:::out --> TProd["<span style='display:inline-block;width:250px'>IfcTypeProduct, ...<br/>merged into occurrences</span>"]:::out
   ObjDef --> Obj["<span style='display:inline-block;width:250px'>IfcObject<br/>anchor</span>"]:::anchor
   ObjDef --> Ctx["<span style='display:inline-block;width:250px'>IfcContext<br/>anchor</span>"]:::anchor
@@ -52,23 +52,23 @@ flowchart LR
   classDef out fill:#ffffff,color:#555,stroke:#888,stroke-dasharray:4 3
 ```
 
-Each tree starts at its own root, read left to right. Legend: **red** anchor, **orange** published subtype, **yellow** published supertype of an anchor, **white (dashed)** not a bSDD class, drawn to show where the boundary lies. A solid arrow means "is a subtype of". The dotted `template` arrow is not inheritance: `Pset_*`/`Qto_*` are instantiated as `IfcPropertySet` or `IfcElementQuantity`.
+Each tree starts at its own root, read left to right. Legend: **red** anchor, **orange** published subtype, **yellow** published supertype of an anchor, **white (dashed)** not a bSDD class, drawn to show where the boundary lies. A solid arrow means "is a subtype of". The dotted `template` arrow is not inheritance, and the property set classes are published with a `HasReference` relation to each class they apply to: `Pset_*`/`Qto_*` are instantiated as `IfcPropertySet` or `IfcElementQuantity`.
 
 Predefined types follow their entity: `IfcWallSOLIDWALL` is published, and the types of `IfcAlignmentCantSegment` (`BLOSSCURVE`, ...) are not, because that entity is geometry.
 
 ### Property sets per diagram node
 
-Property sets are not bSDD classes. A pset is included when at least one class it applies to is published; it then appears as the `PropertySet` attribute on those classes. Otherwise it is excluded (the exporter logs a warning).
+Every pset is a `GroupOfProperties` class, also when it applies to no published class (then it has no relations). On each published class it applies to it also appears as the `PropertySet` attribute.
 
-| Diagram node | Psets included | Examples |
+| Diagram node | Psets | Examples |
 |---|---|---|
 | `IfcProduct` subtypes | 711 | `Pset_WallCommon`, `Qto_WallBaseQuantities`, `Pset_SpaceHVACDesign` |
 | `IfcProcess`, `IfcControl`, ... | 41, of which 15 also apply to products | `Pset_Risk`, `Pset_Permit`, `Pset_ActorCommon` |
 | `IfcContext` | 1 | `Pset_ProjectCommon` |
 | `IfcMaterial` | 19 | `Pset_MaterialCommon`, `Pset_MaterialConcrete` |
 | `IfcCoordinateOperation`, `IfcCoordinateReferenceSystem`, `IfcStructuralLoad` | 0 | attributes only |
-| Other roots (profiles) | **3 excluded** | `Pset_ProfileMechanical`, `Pset_ProfileArbitraryDoubleT`, `Pset_ProfileArbitraryHollowCore`: they apply only to `IfcProfileDef`, which is geometry |
-| **Total** | **757 included, 3 excluded** | 115 of the 757 are `Qto_` sets |
+| Other roots (profiles) | **3 without relations** | `Pset_ProfileMechanical`, `Pset_ProfileArbitraryDoubleT`, `Pset_ProfileArbitraryHollowCore`: they apply only to `IfcProfileDef`, which is not published |
+| **Total** | **760 emitted, 3 without relations** | 115 of the 760 are `Qto_` sets |
 
 | Anchor | Why it is in |
 |---|---|
@@ -78,7 +78,7 @@ Property sets are not bSDD classes. A pset is included when at least one class i
 | `IfcCoordinateOperation`, `IfcCoordinateReferenceSystem` | global positioning is project specification, not geometry |
 | `IfcStructuralLoad` | the mandatory `AppliedLoad` of structural actions; transitional |
 
-Result for IFC 4.3: 279 schema entities, **1,507 bSDD classes** after predefined-type expansion, **2,568 properties**. 597 entities are out of scope.
+Result for IFC 4.3: 279 schema entities, **1,507 bSDD classes** after predefined-type expansion plus **760 property-set classes**, **2,624 properties**. 597 entities are out of scope.
 
 ### Anchors and their supertypes
 
@@ -93,9 +93,10 @@ bSDD is not a 1:1 copy of IFC. The exporter applies these transformations:
 | Type objects (`IfcWallType`) | not published; their attributes merge onto the occurrence class (`IfcWall`) |
 | `PredefinedType` enum literals | child classes `IfcWall` + `SOLIDWALL` = `IfcWallSOLIDWALL`, pinned to that value |
 | `USERDEFINED`, `NOTDEFINED` literals | dropped; they say nothing about the object |
-| Property sets, quantity sets | not classes; each property carries `PropertySet = "Pset_WallCommon"` on the class |
+| Property sets, quantity sets | classes of ClassType `GroupOfProperties` (`Pset_WallCommon`) with `HasReference` relations to the classes they apply to; each class property also carries `PropertySet = "Pset_WallCommon"` |
 | Entity attributes (`OverallHeight`) | properties in the pseudo-set `Attributes` |
 | Inherited psets and attributes | repeated on every subclass, so each class is complete on its own |
+| Property code with different value lists in different places (`Status`, `OperationType`, 9 more) | the list sits on each class property, the shared property carries none |
 | Deprecated entities and properties | published with Status `Inactive`, not deleted |
 | `IfcMaterial`, `IfcConstructionMaterialResource` | ClassType `Material` |
 | Identifier `CONSTRUCTEDONSITE` | name "Constructed On-Site" (see Names) |

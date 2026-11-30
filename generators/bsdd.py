@@ -40,6 +40,8 @@ DOCS_URL = "https://standards.buildingsmart.org/IFC/RELEASE/IFC%s/HTML/"
 CHAR_LIMIT = 50
 DEPRECATED_STATUS = "Inactive"
 PREDEFINED_TYPE = "PredefinedType"
+PROPERTY_SET_CLASS_TYPE = "GroupOfProperties"
+PROPERTY_SET_RELATION = "HasReference"
 ENUM_FILLERS = ("USERDEFINED", "NOTDEFINED")
 DATA_TYPES = {"string": "String", "real": "Real", "number": "Real", "integer": "Integer", "boolean": "Boolean"}
 PROPERTY_KINDS = {
@@ -283,19 +285,28 @@ def pset_property(pset, attr, type_spec, element_index, xmi, deprecated):
                           description=technical_note(prop_type, ifc_type, type_name), deprecated=deprecated)
 
 
-def attach_pset_properties(schema, class_by_entity_id, element_index, xmi):
+def attach_pset_classes(schema, classes, class_by_entity_id, element_index, xmi):
+    code_of = {id(entry): code for code, entry in classes.items()}
     for pset in tqdm(schema.psets, desc="Attaching property sets"):
         targets = [class_by_entity_id[ref] for ref in pset.meta.get("refs") or [] if ref in class_by_entity_id]
-        if not targets:
-            logging.warning("%s: no published applicability target; skipped", pset.name)
-            continue
         pset_deprecated = is_deprecated(pset)
+        properties = {}
         for attr, (_, type_spec) in zip(pset.children, pset.definition, strict=True):
             prop = pset_property(pset, attr, type_spec, element_index, xmi,
                                  deprecated=pset_deprecated or is_deprecated(attr))
-            code = AGGREGATION_BOUND.split(attr.name)[0]
-            for entry in targets:
-                entry["Psets"].setdefault(pset.name, {})[code] = prop
+            properties[AGGREGATION_BOUND.split(attr.name)[0]] = prop
+        for entry in targets:
+            entry["Psets"][pset.name] = properties
+        classes[pset.name] = {
+            "Parent": "",
+            "Definition": class_definition(pset),
+            "Name": name_improve(pset.name),
+            "Package": to_str(pset.package),
+            "ClassType": PROPERTY_SET_CLASS_TYPE,
+            "Deprecated": pset_deprecated,
+            "Psets": {pset.name: properties},
+            "RelatedClasses": [code_of[id(entry)] for entry in targets],
+        }
 
 
 def attribute_property(entity, attr, schema, xmi):
@@ -323,6 +334,23 @@ def attach_entity_attributes(schema, classes, xmi):
             prop = attribute_property(entity, attr, schema, xmi)
             if prop is not None:
                 target["Psets"].setdefault("Attributes", {})[AGGREGATION_BOUND.split(attr.name)[0]] = prop
+
+
+def class_property_uses(classes):
+    for content in classes.values():
+        for properties in content["Psets"].values():
+            yield from properties.items()
+
+
+def mark_divergent_values_per_class(classes):
+    value_lists = defaultdict(set)
+    for code, prop in class_property_uses(classes):
+        value_lists[code].add(tuple(value["Value"] for value in prop.get("Values", ())))
+    divergent = {code for code, lists in value_lists.items() if len(lists) > 1 and any(lists)}
+    for code, prop in class_property_uses(classes):
+        if code in divergent and prop.get("Values"):
+            prop["ValuesPerClass"] = True
+    return divergent
 
 
 def annotation_codes(classes):
@@ -374,6 +402,10 @@ def docs_url(version):
     return DOCS_URL % version.replace(".", "_")
 
 
+def class_uri(code, version):
+    return "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/%s/class/%s" % (version, code[:CHAR_LIMIT])
+
+
 def documentation_url(code, content, version):
     return "%slexical/%s.htm" % (docs_url(version), content["Parent"] if content.get("PredefinedPin") else code)
 
@@ -383,6 +415,11 @@ def render_dictionary(classes, pattern, version):
     for code, content in tqdm(classes.items(), desc="Rendering"):
         cls = render_class(code, content, classes, pattern, to_translate, version)
         cls["ClassProperties"] = render_class_properties(code, classes, pattern, properties, to_translate)
+        if content.get("RelatedClasses"):
+            cls["ClassRelations"] = [
+                {"RelationType": PROPERTY_SET_RELATION, "RelatedClassUri": class_uri(related, version)}
+                for related in content["RelatedClasses"]
+            ]
         rendered_classes.append(cls)
     return rendered_classes, list(properties.values()), to_translate
 
@@ -487,6 +524,8 @@ def class_property_order(indexed):
 def sort_for_emit(classes, props):
     for cls in classes:
         cls["ClassProperties"] = [cp for _, cp in sorted(enumerate(cls["ClassProperties"]), key=class_property_order)]
+        for cp in cls["ClassProperties"]:
+            cp.get("AllowedValues", []).sort(key=lambda v: v["Value"])
     classes.sort(key=lambda c: c["Code"])
     for prop in props:
         prop.get("AllowedValues", []).sort(key=lambda v: v["Value"])
@@ -534,12 +573,13 @@ def dictionary(doc):
     classes, class_by_entity_id = entity_classes(schema.entities, scope)
     expand_predefined_types(schema, classes, class_by_entity_id, doc.xmi)
     element_index = build_element_index(doc.xmi)
-    attach_pset_properties(schema, class_by_entity_id, element_index, doc.xmi)
+    attach_pset_classes(schema, classes, class_by_entity_id, element_index, doc.xmi)
     attach_entity_attributes(schema, classes, doc.xmi)
 
     version = "%s.%s" % tuple(version_tuple[:2])
     codes = annotation_codes(classes)
     pattern = annotation_pattern(codes)
+    mark_divergent_values_per_class(classes)
     rendered_classes, properties, to_translate = render_dictionary(classes, pattern, version)
     sort_for_emit(rendered_classes, properties)
     assert len({c["Code"] for c in rendered_classes}) == len(rendered_classes), "class Code collision after truncation"
