@@ -14,7 +14,9 @@ from generators import bsdd
 from generators.bsdd import (
     ANCHORS,
     DEFAULT_SCHEMA,
+    ITALIC_WORD,
     REPO_ROOT,
+    annotation_codes,
     annotation_pattern,
     attach_entity_attributes,
     class_property_code,
@@ -46,7 +48,8 @@ SUPERTYPE = {
     "IfcWallType": "IfcTypeObject",
     "IfcRelAggregates": "IfcRelationship",
     "IfcGeometricRepresentationItem": "IfcRepresentationItem",
-    "IfcStructuralLoad": "IfcStructuralLoadOrResult",
+    "IfcMaterial": "IfcMaterialDefinition",
+    "IfcMaterialLayerSet": "IfcMaterialDefinition",
     "IfcCartesianPoint": "IfcGeometricRepresentationItem",
 }
 CHILDREN = {}
@@ -54,16 +57,17 @@ for child, parent in SUPERTYPE.items():
     CHILDREN.setdefault(parent, set()).add(child)
 NAMES = set(SUPERTYPE) | set(SUPERTYPE.values())
 
-FAKE_ANCHORS = ("IfcObject", "IfcStructuralLoad")
+FAKE_ANCHORS = ("IfcObject", "IfcMaterial")
 
 
-def test_scope_is_anchor_cones_plus_spine_to_root():
+def test_scope_is_anchor_cones_plus_supertypes():
     scope = in_anchor_cones(FAKE_ANCHORS, NAMES, SUPERTYPE, CHILDREN)
-    for name in ("IfcObject", "IfcProduct", "IfcWall", "IfcObjectDefinition", "IfcRoot", "IfcStructuralLoad"):
+    for name in ("IfcObject", "IfcProduct", "IfcWall", "IfcObjectDefinition", "IfcRoot", "IfcMaterial",
+                 "IfcMaterialDefinition"):
         assert name in scope, name
     for name in ("IfcTypeObject", "IfcWallType", "IfcRelationship", "IfcRelAggregates",
                  "IfcRepresentationItem", "IfcGeometricRepresentationItem", "IfcCartesianPoint",
-                 "IfcStructuralLoadOrResult"):
+                 "IfcMaterialLayerSet"):
         assert name not in scope, name
 
 
@@ -89,12 +93,18 @@ def test_data_type_for():
 
 
 def test_wrap_wikilinks():
-    pattern = annotation_pattern({"IfcWall", "IfcAlignmentSegment"}, {"IfcWall", "IfcAlignmentSegment", "IfcCartesianPoint"})
+    pattern = annotation_pattern({"IfcWall", "IfcAlignmentSegment"})
     assert wrap_wikilinks("An _IfcWall_ is", pattern) == "An [[IfcWall]] is"
     assert wrap_wikilinks("IfcAlignmentSegment", pattern) == "[[IfcAlignmentSegment]]"
     assert wrap_wikilinks("IfcWall and _IfcWall_", pattern) == "[[IfcWall]] and [[IfcWall]]"
     assert wrap_wikilinks("An _IfcCartesianPoint_ is", pattern) == "An IfcCartesianPoint is"
     assert wrap_wikilinks("IfcCartesianPoint here", pattern) == "IfcCartesianPoint here"
+
+
+def test_plain_single_words_are_not_wrapped_and_any_italic_is_stripped():
+    pattern = annotation_pattern(annotation_codes({"IfcWall": {"Psets": {"Name": {}, "Length": {}}}}))
+    assert wrap_wikilinks("Length of the _Name_ of _IfcWall_", pattern) == "Length of the Name of [[IfcWall]]"
+    assert wrap_wikilinks("see _Pset_WallCommon_", pattern) == "see Pset_WallCommon"
 
 
 def test_value_entries_description_is_the_sentence_around_the_value():
@@ -103,13 +113,12 @@ def test_value_entries_description_is_the_sentence_around_the_value():
 
 
 def test_allowed_value_labels_stay_plain_but_lose_italic_markup():
-    pattern = annotation_pattern({"Temperature", "IfcWall"}, {"Temperature", "IfcWall"})
     values = [
         {"Value": "OPERATINGTEMPERATURE", "Description": "Operating Temperature", "Package": "P"},
         {"Value": "1000", "Description": "1000", "Package": "P"},
         {"Value": "WALLMOUNTED", "Description": "Mounted on an _IfcWall_", "Package": "P"},
     ]
-    rendered = render_allowed_values(values, "Prop", pattern, [])
+    rendered = render_allowed_values(values, "Prop", [])
     assert [v["Description"] for v in rendered] == ["Operating Temperature", "1000", "Mounted on an IfcWall"]
 
 
@@ -156,7 +165,7 @@ CLASSES = {
         "PredefinedPin": "SOLIDWALL",
     },
 }
-NO_ANNOTATION = annotation_pattern({"zzz-never-matches"}, {"zzz-never-matches"})
+NO_ANNOTATION = annotation_pattern({"zzz-never-matches"})
 
 
 def _render(code):
@@ -190,7 +199,7 @@ def _real_schema_scope():
 @pytest.mark.integration
 def test_real_schema_scope_invariants():
     scope = _real_schema_scope()
-    for name in ("IfcRoot", "IfcWall", *ANCHORS):
+    for name in ("IfcRoot", "IfcWall", "IfcMaterialDefinition", *ANCHORS):
         assert name in scope, name
     for name in ("IfcCartesianPoint", "IfcRelAggregates", "IfcPropertySingleValue", "IfcTypeObject"):
         assert name not in scope, name
@@ -247,9 +256,6 @@ def test_type_entity_attributes_merge_onto_occurrence_class():
     assert "Shape" in classes["IfcWall"]["Psets"]["Attributes"]
 
 
-ITALIC_MARKUP = re.compile(r"_Ifc\w+_")
-
-
 @pytest.mark.integration
 def test_export_leaves_no_italic_markup_or_boolean_wikilinks(tmp_path):
     code_dir = REPO_ROOT / "code"
@@ -257,7 +263,7 @@ def test_export_leaves_no_italic_markup_or_boolean_wikilinks(tmp_path):
     subprocess.run([sys.executable, "-m", "generators.pot", str(DEFAULT_SCHEMA), "--output", str(tmp_path)], cwd=code_dir, check=True)
 
     ifc_json = (tmp_path / "IFC.json").read_text(encoding="utf-8")
-    assert not ITALIC_MARKUP.findall(ifc_json)
+    assert not ITALIC_WORD.findall(ifc_json)
 
     doc = json.loads(ifc_json)
     labels = [v.get("Description", "") for p in doc["Properties"] for v in p.get("AllowedValues", [])]
@@ -275,7 +281,7 @@ def test_export_leaves_no_italic_markup_or_boolean_wikilinks(tmp_path):
     msgstrs = [m.group(1) for pot in (tmp_path / "pot").glob("*.pot")
                for m in re.finditer(r'^msgstr "(.+)"$', pot.read_text(encoding="utf-8"), re.M)]
     assert msgstrs
-    assert not any(ITALIC_MARKUP.search(msgstr) for msgstr in msgstrs)
+    assert not any(ITALIC_WORD.search(msgstr) for msgstr in msgstrs)
 
 
 def test_release_date_falls_back_to_today_without_git_history():
