@@ -52,7 +52,7 @@ flowchart LR
   classDef out fill:#ffffff,color:#555,stroke:#888,stroke-dasharray:4 3
 ```
 
-Each tree starts at its own root, read left to right. Legend: **red** anchor, **orange** published subtype, **yellow** published supertype of an anchor, **white (dashed)** not a bSDD class, drawn to show where the boundary lies. A solid arrow means "is a subtype of". The dotted `template` arrow is not inheritance, and the property set classes are published with a `HasReference` relation to each class they apply to: `Pset_*`/`Qto_*` are instantiated as `IfcPropertySet` or `IfcElementQuantity`.
+Each tree starts at its own root, read left to right. Legend: **red** anchor, **orange** published class, **yellow** published supertype of an anchor, **white (dashed)** not a bSDD class, drawn to show where the boundary lies. A solid arrow means "is a subtype of". The dotted `template` arrow is not inheritance, and the property set classes are published with a `HasReference` relation to each class they apply to: `Pset_*`/`Qto_*` are instantiated as `IfcPropertySet` or `IfcElementQuantity`.
 
 Predefined types follow their entity: `IfcWallSOLIDWALL` is published, and the types of `IfcAlignmentCantSegment` (`BLOSSCURVE`, ...) are not, because that entity is geometry.
 
@@ -91,7 +91,7 @@ bSDD is not a 1:1 copy of IFC. The exporter applies these transformations:
 | IFC schema | bSDD dictionary |
 |---|---|
 | Type objects (`IfcWallType`) | not published; their attributes merge onto the occurrence class (`IfcWall`) |
-| `PredefinedType` enum literals | child classes `IfcWall` + `SOLIDWALL` = `IfcWallSOLIDWALL`, pinned to that value |
+| `PredefinedType` enum literals | child classes `IfcWall` + `SOLIDWALL` = `IfcWallSOLIDWALL`, pinned to that value; the name carries the entity name ("Solid Wall", "Hollow Core Beam") |
 | `USERDEFINED`, `NOTDEFINED` literals | dropped; they say nothing about the object |
 | Property sets, quantity sets | classes of ClassType `GroupOfProperties` (`Pset_WallCommon`) with `HasReference` relations to the classes they apply to; each class property also carries `PropertySet = "Pset_WallCommon"` |
 | Entity attributes (`OverallHeight`) | properties in the pseudo-set `Attributes` |
@@ -110,13 +110,14 @@ Not represented as classes, by design: objectified relationships, geometry, pres
   - `input_corrections` replaces a substring of the raw identifier (`"FISHPLATE": "Fishplate"`, `"ONSITE": "On-Site"`).
   - `token_render` fixes the rendering of one token (`"rms": "RMS"`).
   - `tests/test_name_improve.py` holds example rows for the main kinds of fix.
+- **Predefined-type names** keep the literal's name when it already contains the entity name ("Solid Wall" under `IfcWall`), otherwise the entity name is appended ("Hollow Core Beam"). Codes stay as in the standard. Corrections for names that read wrong ("Junction Road") will arrive as a per-code list once the manual pass in the review workbook is done.
 - **Hyphenation and compounds** follow `name_corrections.json`, curated with the translation owner. The IFC definition spelling is used where it exists ("Sunblind", "Backfill", "Fishplate"). Source typos (`SYMETRIC`, `COMMERICAL`) are corrected in the name only; the code stays as in the schema.
 - **`[[Term]]` links** in definitions mark another IFC term. Plain single words (Length, Type, Water) are not linked, even when they are also a property code; identifiers (`[[IfcStair]]`, `[[OverallHeight]]`, enum literals) are.
 - **Allowed-value labels** are plain text. bSDD shows brackets literally.
 
 ## Version note
 
-Anchors and the tests in `tests/test_to_bsdd.py` are written for IFC 4.3. IFC 2x3 has no `IfcContext` or CRS entities, so the anchor list and the pinned counts will differ per version.
+The tests in `tests/test_to_bsdd.py` are version-general: scope and markup invariants run on any schema, the pinned counts (`EXPECTED_COUNTS`) are kept per version, and the count test is skipped for a version without an entry. IFC 4.3 is pinned. Anchors missing from a schema (`IfcContext` and the CRS entities in IFC 2x3) are skipped with a log line.
 
 ## Run it
 
