@@ -435,7 +435,8 @@ python -m generators.express ../schemas/ifc4x3_add2.uml -o ../output/IFC.exp    
 | `xsd` | `IFC.xsd` (ifcXML schema) | `IFC.exp` |
 | `pset` | `psd/*.xml` | UML |
 | `json` | `structure.json` | UML, `psd/` |
-| `bsdd` | `bsdd/IFC.json`, `bsdd/pot/*.pot` | UML |
+| `bsdd` | `bsdd/IFC.json` (see [BSDD.md](BSDD.md)) | UML |
+| `pot` | `bsdd/pot/*.pot` (Crowdin sources of the bSDD terms) | UML |
 
 - `generators/__main__.py` parses the UML once and calls each step's `run(doc, output_dir)` in the order of `STEPS`.
 - Each step module also has `main(argv)`, so `python -m generators.<step>` runs it on its own.
