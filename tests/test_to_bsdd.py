@@ -20,6 +20,7 @@ from generators.bsdd import (
     in_anchor_cones,
     attach_pset_classes,
     render_dictionary,
+    mark_divergent_values_per_class,
 )
 
 SUPERTYPE = {
@@ -298,6 +299,28 @@ def test_property_sets_become_group_of_properties_classes_related_to_their_targe
     assert by_code["Qto_Orphan"]["ClassProperties"]
     assert [cp["Code"] for cp in by_code["IfcWall"]["ClassProperties"]] == ["NetSideArea_from_WallBaseQuantities"]
     assert "Qto_WallBaseQuantities_DEFINITION" in {e["msgid"] for e in to_translate}
+
+
+def test_property_code_with_different_value_lists_carries_them_per_class():
+    def values(*names):
+        return [{"Value": n, "Description": n, "Package": "P"} for n in names]
+
+    def cls(**props):
+        return {"Parent": "", "Package": "P", "Name": "", "Definition": "", "ClassType": "Class",
+                "Deprecated": False, "Psets": {"Pset_X": props}}
+
+    classes = {"IfcDoor": cls(OperationType=_prop("Operation", Values=values("SWING"))),
+               "IfcGrill": cls(OperationType=_prop("Operation", Values=values("FIXED", "TILT"))),
+               "IfcSlab": cls(Reference=_prop("Reference", Values=values("A")))}
+    assert mark_divergent_values_per_class(classes) == {"OperationType"}
+
+    rendered, properties, _ = render_dictionary(classes, NO_ANNOTATION, "4.3")
+    shared = next(p for p in properties if p["Code"] == "OperationType")
+    assert "AllowedValues" not in shared
+    allowed = {c["Code"]: [v["Value"] for v in cp["AllowedValues"]]
+               for c in rendered for cp in c["ClassProperties"] if cp["PropertyCode"] == "OperationType"}
+    assert allowed == {"IfcDoor": ["SWING"], "IfcGrill": ["FIXED", "TILT"]}
+    assert next(p for p in properties if p["Code"] == "Reference")["AllowedValues"]
 
 
 @pytest.mark.integration

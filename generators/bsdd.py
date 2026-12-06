@@ -333,6 +333,23 @@ def attach_entity_attributes(schema, classes, xmi):
                 target["Psets"].setdefault("Attributes", {})[AGGREGATION_BOUND.split(attr.name)[0]] = prop
 
 
+def class_property_uses(classes):
+    for content in classes.values():
+        for properties in content["Psets"].values():
+            yield from properties.items()
+
+
+def mark_divergent_values_per_class(classes):
+    value_lists = defaultdict(set)
+    for code, prop in class_property_uses(classes):
+        value_lists[code].add(tuple(value["Value"] for value in prop.get("Values", ())))
+    divergent = {code for code, lists in value_lists.items() if len(lists) > 1 and any(lists)}
+    for code, prop in class_property_uses(classes):
+        if code in divergent and prop.get("Values"):
+            prop["ValuesPerClass"] = True
+    return divergent
+
+
 def annotation_codes(classes):
     codes = set(classes)
     for content in classes.values():
@@ -513,6 +530,8 @@ def class_property_order(indexed):
 def sort_for_emit(classes, props):
     for cls in classes:
         cls["ClassProperties"] = [cp for _, cp in sorted(enumerate(cls["ClassProperties"]), key=class_property_order)]
+        for cp in cls["ClassProperties"]:
+            cp.get("AllowedValues", []).sort(key=lambda v: v["Value"])
     classes.sort(key=lambda c: c["Code"])
     for prop in props:
         prop.get("AllowedValues", []).sort(key=lambda v: v["Value"])
@@ -566,6 +585,7 @@ def dictionary(doc):
     version = "%s.%s" % tuple(version_tuple[:2])
     codes = annotation_codes(classes)
     pattern = annotation_pattern(codes)
+    mark_divergent_values_per_class(classes)
     rendered_classes, properties, to_translate = render_dictionary(classes, pattern, version)
     sort_for_emit(rendered_classes, properties)
     assert len({c["Code"] for c in rendered_classes}) == len(rendered_classes), "class Code collision after truncation"
