@@ -1,27 +1,52 @@
+import functools
+import json
+import os
 import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import urlparse
 
 import pytest
 
 from generators.bsdd import (
+    ANCHORS,
+    CHAR_LIMIT,
+    DEFAULT_SCHEMA,
     ITALIC_WORD,
+    REPO_ROOT,
     annotation_codes,
     annotation_pattern,
-    wrap_wikilinks,
+    attach_entity_attributes,
+    attach_pset_classes,
     class_property_code,
     data_type_for,
+    dictionary,
+    descendants,
     documentation_url,
     entity_classes,
+    entity_tree,
     expand_predefined_types,
-    render_property_once,
-    value_entries,
-    attach_entity_attributes,
-    render_class_properties,
     in_anchor_cones,
-    attach_pset_classes,
-    render_dictionary,
     mark_divergent_values_per_class,
+    property_entry,
+    release_date,
+    render_allowed_values,
+    render_class_properties,
+    render_dictionary,
+    render_property_once,
+    schema_items,
+    supertypes,
+    value_entries,
+    wrap_wikilinks,
 )
+from generators.util.xmi_document import xmi_document
+from generators.util.version import version_tuple
 
 SUPERTYPE = {
     "IfcObjectDefinition": "IfcRoot",
@@ -42,11 +67,11 @@ for child, parent in SUPERTYPE.items():
     CHILDREN.setdefault(parent, set()).add(child)
 NAMES = set(SUPERTYPE) | set(SUPERTYPE.values())
 
-ANCHORS = ("IfcObject", "IfcMaterial")
+FAKE_ANCHORS = ("IfcObject", "IfcMaterial")
 
 
 def test_scope_is_anchor_cones_plus_supertypes():
-    scope = in_anchor_cones(ANCHORS, NAMES, SUPERTYPE, CHILDREN)
+    scope = in_anchor_cones(FAKE_ANCHORS, NAMES, SUPERTYPE, CHILDREN)
     for name in ("IfcObject", "IfcProduct", "IfcWall", "IfcObjectDefinition", "IfcRoot", "IfcMaterial",
                  "IfcMaterialDefinition"):
         assert name in scope, name
@@ -98,8 +123,6 @@ def test_value_entries_description_is_the_sentence_around_the_value():
 
 
 def test_allowed_value_labels_stay_plain_but_lose_italic_markup():
-    from generators.bsdd import render_allowed_values
-
     values = [
         {"Value": "OPERATINGTEMPERATURE", "Description": "Operating Temperature", "Package": "P"},
         {"Value": "1000", "Description": "1000", "Package": "P"},
@@ -110,8 +133,6 @@ def test_allowed_value_labels_stay_plain_but_lose_italic_markup():
 
 
 def test_logical_properties_emit_no_allowed_values():
-    from generators.bsdd import property_entry
-
     entry = property_entry("AboveGround", "above ground (TRUE) or below (FALSE)", "logical", "Single", "P")
     assert "Values" not in entry
 
@@ -179,50 +200,39 @@ def test_parent_carries_full_enum_and_child_pins_one_value():
     assert [v["Value"] for v in child_pt["AllowedValues"]] == ["SOLIDWALL"]
 
 
+@functools.cache
 def _real_schema():
-    from generators.util.xmi_document import xmi_document
-    from generators.bsdd import DEFAULT_SCHEMA, schema_items
-
     return schema_items(xmi_document(str(DEFAULT_SCHEMA)))
 
 
 def _real_schema_scope():
-    from generators.bsdd import ANCHORS, entity_tree
-
     schema = _real_schema()
     supertype_of, children_of = entity_tree(schema.entities)
     return in_anchor_cones(ANCHORS, {e.name for e in schema.entities}, supertype_of, children_of)
 
 
 @pytest.mark.integration
-def test_real_schema_scope_invariants():
-    from generators.bsdd import ANCHORS
-
+def test_real_schema_scope_holds_every_present_anchor_with_its_supertypes():
+    schema = _real_schema()
+    supertype_of, children_of = entity_tree(schema.entities)
     scope = _real_schema_scope()
-    for name in ("IfcRoot", "IfcWall", "IfcMaterialDefinition", *ANCHORS):
-        assert name in scope, name
-    for name in ("IfcCartesianPoint", "IfcRelAggregates", "IfcPropertySingleValue", "IfcTypeObject"):
-        assert name not in scope, name
+    present = [anchor for anchor in ANCHORS if anchor in {e.name for e in schema.entities}]
+    assert present
+    for anchor in present:
+        assert {anchor, *supertypes(anchor, supertype_of)} <= scope, anchor
+    for root in ("IfcRelationship", "IfcTypeObject", "IfcRepresentationItem", "IfcPropertyDefinition"):
+        if root in {e.name for e in schema.entities}:
+            assert not descendants(root, children_of) & scope, root
 
 
 @pytest.mark.integration
 def test_every_documentation_url_resolves_to_a_documented_entity():
-    from generators.bsdd import REPO_ROOT
-
     pages = {path.stem for path in (REPO_ROOT / "docs" / "schemas").glob("*/*/Entities/*.md")}
     assert sorted(_real_schema_scope() - pages) == []
 
 
 @pytest.mark.integration
 def test_every_document_reference_is_a_published_lexical_page():
-    import json
-    import os
-    import urllib.request
-    from urllib.parse import urlparse
-
-    from generators.bsdd import documentation_url
-    from generators.util.version import version_tuple
-
     version = "%s.%s" % tuple(version_tuple[:2])
     names = _real_schema_scope() | {pset.name for pset in _real_schema().psets}
     references = {documentation_url(name, {}, version) for name in names}
@@ -231,8 +241,13 @@ def test_every_document_reference_is_a_published_lexical_page():
         "https://api.github.com/repos/buildingSMART/IFC-output/git/trees/main:" + lexical_dir)
     if os.environ.get("GITHUB_TOKEN"):
         request.add_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
-    with urllib.request.urlopen(request) as response:
-        published = {entry["path"] for entry in json.load(response)["tree"]}
+    try:
+        with urllib.request.urlopen(request) as response:
+            published = {entry["path"] for entry in json.load(response)["tree"]}
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            pytest.skip("no published lexical folder for IFC %s" % version)
+        raise
     assert sorted({r.rsplit("/", 1)[1] for r in references} - published) == []
 
 
@@ -269,6 +284,7 @@ def test_predefined_type_names_carry_the_entity_name_unless_they_already_do():
 
     assert children_of("IfcWall", "SOLIDWALL") == "Solid Wall"
     assert children_of("IfcBeam", "HOLLOWCORE") == "Hollow Core Beam"
+    assert children_of("IfcCableCarrierFitting", "JUNCTION") == "Junction Cable Carrier Fitting"
 
 
 def test_type_entity_attributes_merge_onto_occurrence_class():
@@ -335,51 +351,104 @@ def test_property_code_with_different_value_lists_carries_them_per_class():
     assert next(p for p in properties if p["Code"] == "Reference")["AllowedValues"]
 
 
+EXPECTED_COUNTS = {
+    "4.3": {"classes": 2267, "properties": 2624, "group_of_properties": 760, "relations": 902, "pot_msgids": 16909},
+}
+
+
+@pytest.fixture(scope="module")
+def real_export(tmp_path_factory):
+    output_dir = tmp_path_factory.mktemp("export")
+    for step in ("bsdd", "pot"):
+        subprocess.run([sys.executable, "-m", "generators." + step, str(DEFAULT_SCHEMA), "--output", str(output_dir)],
+                       cwd=Path(__file__).resolve().parents[1], check=True)
+    text = (output_dir / "IFC.json").read_text(encoding="utf-8")
+    msgids = [m.group(1) for pot in sorted((output_dir / "pot").glob("*.pot"))
+              for m in re.finditer(r'^msgid "(.+)"$', pot.read_text(encoding="utf-8"), re.M)]
+    msgstrs = [m.group(1) for pot in sorted((output_dir / "pot").glob("*.pot"))
+               for m in re.finditer(r'^msgstr "(.+)"$', pot.read_text(encoding="utf-8"), re.M)]
+    return SimpleNamespace(text=text, doc=json.loads(text), msgids=msgids, msgstrs=msgstrs)
+
+
+def _group_of_properties(doc):
+    return [c for c in doc["Classes"] if c["ClassType"] == "GroupOfProperties"]
+
+
 @pytest.mark.integration
-def test_export_leaves_no_italic_markup_or_boolean_wikilinks(tmp_path):
-    import subprocess
-    import sys
+def test_export_leaves_no_italic_markup_or_wikilinks_to_unpublished_entities(real_export):
+    assert not ITALIC_WORD.findall(real_export.text)
+    assert real_export.msgstrs
+    assert not [m for m in real_export.msgstrs if ITALIC_WORD.search(m)]
+    schema = _real_schema()
+    unpublished = {e.name for e in schema.entities} - _real_schema_scope()
+    assert not [name for name in unpublished if "[[%s]]" % name in real_export.text]
 
-    from generators.bsdd import DEFAULT_SCHEMA, REPO_ROOT
 
-    code_dir = REPO_ROOT / "code"
-    subprocess.run([sys.executable, "-m", "generators.bsdd", str(DEFAULT_SCHEMA), "--output", str(tmp_path)], cwd=code_dir, check=True)
-    subprocess.run([sys.executable, "-m", "generators.pot", str(DEFAULT_SCHEMA), "--output", str(tmp_path)], cwd=code_dir, check=True)
-
-    import json
-
-    ifc_json = (tmp_path / "IFC.json").read_text(encoding="utf-8")
-    assert not ITALIC_WORD.findall(ifc_json)
-
-    doc = json.loads(ifc_json)
+@pytest.mark.integration
+def test_export_allowed_values_are_plain_and_never_on_booleans_or_duplicated(real_export):
+    doc = real_export.doc
+    shared = {p["Code"]: p for p in doc["Properties"]}
     labels = [v.get("Description", "") for p in doc["Properties"] for v in p.get("AllowedValues", [])]
     labels += [v.get("Description", "") for c in doc["Classes"] for cp in c["ClassProperties"]
                for v in cp.get("AllowedValues", [])]
     assert labels and not any("[[" in label for label in labels)
+    boolean = {p["Code"] for p in doc["Properties"] if p.get("DataType") == "Boolean"}
+    assert not [p["Code"] for p in doc["Properties"] if p["Code"] in boolean and "AllowedValues" in p]
+    assert not [cp["Code"] for c in doc["Classes"] for cp in c["ClassProperties"]
+                if cp["PropertyCode"] in boolean and "AllowedValues" in cp]
     logical = [p for p in doc["Properties"] if p.get("DataType") is None and "AllowedValues" in p
                and {v["Value"] for v in p["AllowedValues"]} <= {"TRUE", "FALSE", "UNKNOWN"}]
     assert not logical
+    doubled = [cp["Code"] for c in doc["Classes"] for cp in c["ClassProperties"]
+               if "AllowedValues" in cp and "AllowedValues" in shared[cp["PropertyCode"]]]
+    assert not doubled
 
-    class_codes = {c["Code"] for c in doc["Classes"]}
-    gops = [c for c in doc["Classes"] if c["ClassType"] == "GroupOfProperties"]
-    assert len(gops) == 760
+
+@pytest.mark.integration
+def test_export_classes_are_consistent(real_export):
+    classes = real_export.doc["Classes"]
+    codes = {c["Code"] for c in classes}
+    assert all(len(code) <= CHAR_LIMIT for code in codes)
+    assert [c["Code"] for c in classes if c.get("ParentClassCode") not in codes | {None}] == []
+    gops = _group_of_properties(real_export.doc)
+    assert gops and all(c["Definition"] and c["ClassProperties"] for c in gops)
     uris = [r["RelatedClassUri"] for c in gops for r in c.get("ClassRelations", ())]
-    assert uris and all(uri.rsplit("/", 1)[1] in class_codes for uri in uris)
+    assert uris and all(uri.rsplit("/", 1)[1] in codes for uri in uris)
 
-    for unpublished in ("IfcRelAggregates", "IfcLinearPlacement", "IfcLocalPlacement",
-                        "IfcShellBasedSurfaceModel", "IfcRelAssignsToGroupByFactor"):
-        assert "[[%s]]" % unpublished not in ifc_json, unpublished
 
-    msgstrs = [m.group(1) for pot in (tmp_path / "pot").glob("*.pot")
-               for m in re.finditer(r'^msgstr "(.+)"$', pot.read_text(encoding="utf-8"), re.M)]
-    assert msgstrs
-    assert not any(ITALIC_WORD.search(msgstr) for msgstr in msgstrs)
+@pytest.mark.integration
+def test_export_pot_msgids_are_unique_and_non_empty(real_export):
+    assert real_export.msgids
+    assert len(set(real_export.msgids)) == len(real_export.msgids)
+
+
+@pytest.mark.integration
+def test_export_counts_match_the_pinned_schema_version(real_export):
+    version = "%s.%s" % tuple(version_tuple[:2])
+    if version not in EXPECTED_COUNTS:
+        pytest.skip("no pinned counts for IFC %s; add an EXPECTED_COUNTS entry" % version)
+    doc = real_export.doc
+    assert EXPECTED_COUNTS[version] == {
+        "classes": len(doc["Classes"]),
+        "properties": len(doc["Properties"]),
+        "group_of_properties": len(_group_of_properties(doc)),
+        "relations": sum(len(c.get("ClassRelations", ())) for c in doc["Classes"]),
+        "pot_msgids": len(real_export.msgids),
+    }
 
 
 def test_release_date_falls_back_to_today_without_git_history():
-    from datetime import datetime
-
-    from generators.bsdd import release_date
-
     assert release_date("20240131") == "2024-01-31"
     assert release_date("UNDATED") == datetime.today().strftime(r"%Y-%m-%d")
+
+
+@pytest.mark.integration
+def test_pot_msgids_with_conflicting_msgstr_are_the_known_assembly_place_values():
+    if "%s.%s" % tuple(version_tuple[:2]) not in EXPECTED_COUNTS:
+        pytest.skip("conflicts are pinned for the versions in EXPECTED_COUNTS")
+    texts = defaultdict(set)
+    for entry in dictionary(xmi_document(str(DEFAULT_SCHEMA)))[1]:
+        if entry["msgid"] and entry["msgstr"]:
+            texts[entry["msgid"]].add(entry["msgstr"])
+    assert {msgid for msgid, msgstrs in texts.items() if len(msgstrs) > 1} == {
+        "AssemblyPlace_FACTORY", "AssemblyPlace_SITE"}
