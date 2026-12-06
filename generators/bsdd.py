@@ -46,6 +46,8 @@ PROPERTY_KINDS = {
 
 VALUE_EXPLANATION = re.compile(r":\s*[A-Z]{2,}.*")
 ANNOTATABLE_MIN_LEN = 4
+PLAIN_WORD = re.compile(r"[A-Z][a-z0-9]+")
+ITALIC_WORD = re.compile(r"(?<![\w\[])_([A-Z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*)_(?!\w)")
 
 SINGLE_VALUE_NOTE = (
     "Technical note: in IFC this property takes '%s' as value. Such objects are not included in bSDD "
@@ -330,17 +332,15 @@ def annotation_codes(classes):
             for prop_code, prop in properties.items():
                 codes.add(prop_code)
                 codes.update(value["Value"] for value in prop.get("Values", ()))
-    return {code for code in codes if len(code) >= ANNOTATABLE_MIN_LEN}
+    return {code for code in codes if len(code) >= ANNOTATABLE_MIN_LEN and not PLAIN_WORD.fullmatch(code)}
 
 
 Markup = namedtuple("Markup", ["strip", "wrap"])
 
 
-def annotation_pattern(codes, italic_codes):
-    def alternation(cs):
-        return "|".join(re.escape(c) for c in sorted(cs, key=len, reverse=True))
-    return Markup(strip=re.compile(r"_(%s)_" % alternation(italic_codes)),
-                  wrap=re.compile(r"\b(%s)\b" % alternation(codes)))
+def annotation_pattern(codes):
+    alternation = "|".join(re.escape(c) for c in sorted(codes, key=len, reverse=True))
+    return Markup(strip=ITALIC_WORD, wrap=re.compile(r"\b(%s)\b" % alternation))
 
 
 # labels stay plain text: bSDD stores [[..]] literally (live has "[[1000]]")
@@ -547,8 +547,7 @@ def dictionary(doc):
 
     version = "%s.%s" % tuple(version_tuple[:2])
     codes = annotation_codes(classes)
-    schema_names = entity_names | set(schema.enumerations) | {to_str(e.package) for e in schema.entities}
-    pattern = annotation_pattern(codes, schema_names | codes)
+    pattern = annotation_pattern(codes)
     rendered_classes, properties, to_translate = render_dictionary(classes, pattern, version)
     sort_for_emit(rendered_classes, properties)
     assert len({c["Code"] for c in rendered_classes}) == len(rendered_classes), "class Code collision after truncation"
