@@ -1082,7 +1082,7 @@ def write_bsdd(doc, output_path):
     xmi_doc = doc
     xmi_doc.should_translate_pset_types = False
 
-    bsdd_excluded_entites = CODE_DIR / "bsdd_excluded_entites.json"
+    bsdd_excluded_entites = Path(__file__).with_name("bsdd_excluded_entites.json")
     with bsdd_excluded_entites.open("r", encoding="utf-8") as file:
         excluded_entites = json.load(file)
 

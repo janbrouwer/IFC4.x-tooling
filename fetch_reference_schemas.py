@@ -45,6 +45,7 @@ RELEASES = [
      "IFC/RELEASE/IFC4_3/HTML/IFC4X3_ADD2.exp",
      ["IFC/RELEASE/IFC4_3/HTML/annex-a-psd.zip"]),
 ]
+ISO_RELEASES = {(4, 0), (4, 3)}
 
 
 def is_complete(release, target):
@@ -138,7 +139,7 @@ def copy_release(release, checkout, target):
 
 def fetch(repo_dir, checkout=None):
     os.environ["REPO_DIR"] = repo_dir
-    from version import version_tuple
+    from generators.util.version import version_tuple
 
     target = os.path.join(repo_dir, "reference_schemas")
     os.makedirs(target, exist_ok=True)
