@@ -30,7 +30,8 @@ SUPERTYPE = {
     "IfcWallType": "IfcTypeObject",
     "IfcRelAggregates": "IfcRelationship",
     "IfcGeometricRepresentationItem": "IfcRepresentationItem",
-    "IfcStructuralLoad": "IfcStructuralLoadOrResult",
+    "IfcMaterial": "IfcMaterialDefinition",
+    "IfcMaterialLayerSet": "IfcMaterialDefinition",
     "IfcCartesianPoint": "IfcGeometricRepresentationItem",
 }
 CHILDREN = {}
@@ -38,16 +39,17 @@ for child, parent in SUPERTYPE.items():
     CHILDREN.setdefault(parent, set()).add(child)
 NAMES = set(SUPERTYPE) | set(SUPERTYPE.values())
 
-ANCHORS = ("IfcObject", "IfcStructuralLoad")
+ANCHORS = ("IfcObject", "IfcMaterial")
 
 
-def test_scope_is_anchor_cones_plus_spine_to_root():
+def test_scope_is_anchor_cones_plus_supertypes():
     scope = in_anchor_cones(ANCHORS, NAMES, SUPERTYPE, CHILDREN)
-    for name in ("IfcObject", "IfcProduct", "IfcWall", "IfcObjectDefinition", "IfcRoot", "IfcStructuralLoad"):
+    for name in ("IfcObject", "IfcProduct", "IfcWall", "IfcObjectDefinition", "IfcRoot", "IfcMaterial",
+                 "IfcMaterialDefinition"):
         assert name in scope, name
     for name in ("IfcTypeObject", "IfcWallType", "IfcRelationship", "IfcRelAggregates",
                  "IfcRepresentationItem", "IfcGeometricRepresentationItem", "IfcCartesianPoint",
-                 "IfcStructuralLoadOrResult"):
+                 "IfcMaterialLayerSet"):
         assert name not in scope, name
 
 
@@ -189,7 +191,7 @@ def test_real_schema_scope_invariants():
     from generators.bsdd import ANCHORS
 
     scope = _real_schema_scope()
-    for name in ("IfcRoot", "IfcWall", *ANCHORS):
+    for name in ("IfcRoot", "IfcWall", "IfcMaterialDefinition", *ANCHORS):
         assert name in scope, name
     for name in ("IfcCartesianPoint", "IfcRelAggregates", "IfcPropertySingleValue", "IfcTypeObject"):
         assert name not in scope, name

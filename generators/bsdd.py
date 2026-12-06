@@ -17,7 +17,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SCHEMA = REPO_ROOT / "schemas" / "ifc4x3_add2.uml"
 DEFAULT_OUTPUT = REPO_ROOT / "output" / "bsdd"
 
-TOP = "IfcRoot"
 ANCHORS = (
     "IfcObject",
     "IfcContext",
@@ -87,12 +86,12 @@ def descendants(root, children_of):
     return found
 
 
-def spine_to_top(name, supertype_of, top=TOP):
-    spine = []
+def supertypes(name, supertype_of):
+    chain = []
     while name in supertype_of:
         name = supertype_of[name]
-        spine.append(name)
-    return spine if spine and spine[-1] == top else []
+        chain.append(name)
+    return chain
 
 
 def in_anchor_cones(anchors, entity_names, supertype_of, children_of):
@@ -101,7 +100,7 @@ def in_anchor_cones(anchors, entity_names, supertype_of, children_of):
         if anchor not in entity_names:
             logging.warning("Anchor %s does not exist in this schema; skipped.", anchor)
             continue
-        scope |= descendants(anchor, children_of) | set(spine_to_top(anchor, supertype_of))
+        scope |= descendants(anchor, children_of) | set(supertypes(anchor, supertype_of))
     return scope
 
 
