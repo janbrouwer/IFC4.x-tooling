@@ -415,6 +415,10 @@ git clone https://github.com/buildingSMART/IFC4.x-tooling IFC4.x-development/cod
 
 The site build reads two more checkouts, set up in `ci.yml`: the sample models in `examples/` next to the checkout of IFC4.x-development (without them Annex E has no example pages), and the translations: a checkout of [IFC-translations](https://github.com/buildingSMART/IFC-translations) (branch `translations`) in `translations/` next to it, or wherever `TRANSLATIONS_SRC_DIR` points.
 
+### Testing
+
+Run `python -m pytest code/tests` from the root of that checkout. Tests over the full schema are deselected by default: add `-m integration` to run them, and `-m network` for the one that asks GitHub which lexical pages are published.
+
 ### Reference data
 
 The change log compares the schema with the earlier IFC releases. `python fetch_reference_schemas.py ..` copies their EXPRESS schemas and property sets from [Standards-builds](https://github.com/buildingSMART/Standards-builds) into `reference_schemas/` of the checkout; a local checkout of Standards-builds as second argument avoids the download. The lists of deprecated entities per release are not published there and are kept in `reference_data/`.

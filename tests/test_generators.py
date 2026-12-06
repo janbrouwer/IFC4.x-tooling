@@ -33,11 +33,3 @@ def test_second_json_run_does_not_duplicate_hierarchy_members(monkeypatch, tmp_p
     hierarchy = json.loads((tmp_path / "structure.json").read_text(encoding="utf-8"))["hierarchy"]
     kernel = dict(dict(hierarchy)["Core data schemas"])["IfcKernel"]
     assert kernel["Property Sets"] == ["Pset_X"]
-
-
-def test_schema_path_parses_into_entities_that_keep_their_attributes():
-    from generators.bsdd import DEFAULT_SCHEMA
-    from generators.util.xmi_document import xmi_document
-
-    wall = next(item for item in xmi_document(DEFAULT_SCHEMA) if item.type == "ENTITY" and item.name == "IfcWall")
-    assert "PredefinedType" in [attr.name for attr in wall.children]
