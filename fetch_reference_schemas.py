@@ -45,6 +45,7 @@ RELEASES = [
      "IFC/RELEASE/IFC4_3/HTML/IFC4X3_ADD2.exp",
      ["IFC/RELEASE/IFC4_3/HTML/annex-a-psd.zip"]),
 ]
+ISO_RELEASES = {(4, 0), (4, 3)}
 
 
 def is_complete(release, target):

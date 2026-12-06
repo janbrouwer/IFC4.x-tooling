@@ -15,7 +15,7 @@ from ifcopenshell.express import express_parser
 from collections import defaultdict
 from generators.util.xmi_document import fix_schema_name
 from generators.util.md import markdown_attribute_parser
-from fetch_reference_schemas import RELEASES
+from fetch_reference_schemas import ISO_RELEASES, RELEASES
 from generators.util.version import version_tuple
 
 import markdown
@@ -375,7 +375,7 @@ if __name__ == "__main__":
         current_version = tuple(version_tuple[:2])
         names = []
         for version, schema, deprecated, psd, *_ in RELEASES:
-            if version < current_version and (not is_iso or version in ((4, 0), (4, 3))):
+            if version < current_version and (not is_iso or version in ISO_RELEASES):
                 names += [label(version), schema, deprecated, psd]
 
         files = list(map(functools.partial(os.path.join, d), names))
