@@ -100,13 +100,12 @@ def test_value_entries_description_is_the_sentence_around_the_value():
 def test_allowed_value_labels_stay_plain_but_lose_italic_markup():
     from generators.bsdd import render_allowed_values
 
-    pattern = annotation_pattern({"Temperature", "IfcWall"})
     values = [
         {"Value": "OPERATINGTEMPERATURE", "Description": "Operating Temperature", "Package": "P"},
         {"Value": "1000", "Description": "1000", "Package": "P"},
         {"Value": "WALLMOUNTED", "Description": "Mounted on an _IfcWall_", "Package": "P"},
     ]
-    rendered = render_allowed_values(values, "Prop", pattern, [])
+    rendered = render_allowed_values(values, "Prop", [])
     assert [v["Description"] for v in rendered] == ["Operating Temperature", "1000", "Mounted on an IfcWall"]
 
 
@@ -243,8 +242,6 @@ def _fake_entity(name, children=()):
 
 
 def test_predefined_type_children_do_not_inherit_material_classtype():
-    from generators.bsdd import MATERIAL_CLASSES
-
     predefined_attr = SimpleNamespace(name="PredefinedType", node=SimpleNamespace(resolve=lambda key: "enum_id"))
     entity = _fake_entity("IfcConstructionMaterialResource", children=[predefined_attr])
     literal = SimpleNamespace(name="CONCRETE", markdown="", id="lit_concrete")
@@ -252,7 +249,7 @@ def test_predefined_type_children_do_not_inherit_material_classtype():
     schema = SimpleNamespace(entities=[entity], enumerations={"IfcConstructionMaterialResourceTypeEnum": enum})
     xmi = SimpleNamespace(by_id={"enum_id": SimpleNamespace(name="IfcConstructionMaterialResourceTypeEnum")})
 
-    classes, class_by_entity_id = entity_classes([entity], {entity.name}, MATERIAL_CLASSES)
+    classes, class_by_entity_id = entity_classes([entity], {entity.name})
     expand_predefined_types(schema, classes, class_by_entity_id, xmi)
 
     assert classes["IfcConstructionMaterialResource"]["ClassType"] == "Material"
@@ -266,7 +263,7 @@ def test_predefined_type_names_carry_the_entity_name_unless_they_already_do():
         enum = SimpleNamespace(children=[SimpleNamespace(name=literal_name, markdown="", id="lit")])
         schema = SimpleNamespace(entities=[entity], enumerations={"E": enum})
         xmi = SimpleNamespace(by_id={"enum_id": SimpleNamespace(name="E")})
-        classes, by_id = entity_classes([entity], {entity_name}, set())
+        classes, by_id = entity_classes([entity], {entity_name})
         expand_predefined_types(schema, classes, by_id, xmi)
         return classes[entity_name + literal_name]["Name"]
 

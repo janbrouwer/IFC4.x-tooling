@@ -2,7 +2,7 @@ import argparse
 import json
 import logging
 import re
-from collections import defaultdict, namedtuple
+from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
@@ -26,6 +26,14 @@ ANCHORS = (
     "IfcStructuralLoad",
 )
 MATERIAL_CLASSES = {"IfcMaterial", "IfcConstructionMaterialResource"}
+# these pairs collide under the squeeze; the acronym form matches the codes live in bSDD
+ACRONYM_FORM_PROPERTIES = ("AdjustmentDesignation", "IsCurrentTolerancePositiveOnly")
+ACRONYM_FORM_PSETS = (
+    "Pset_ProtectiveDeviceTrippingUnitTimeAdjustment",
+    "Pset_ProtectiveDeviceTrippingUnitCurrentAdjustment",
+    "Pset_ProtectiveDeviceTrippingFunctionGCurve",
+    "Pset_ProtectiveDeviceTrippingFunctionICurve",
+)
 
 DOCS_URL = "https://standards.buildingsmart.org/IFC/RELEASE/IFC%s/HTML/"
 
@@ -156,7 +164,7 @@ def class_definition(item):
     return definition_improve(to_str(item.markdown_content))
 
 
-def entity_classes(entities, scope, material_classes):
+def entity_classes(entities, scope):
     classes, class_by_entity_id = {}, {}
     for item in tqdm(entities, desc="Building classes"):
         if item.name not in scope:
@@ -167,7 +175,7 @@ def entity_classes(entities, scope, material_classes):
             "Definition": class_definition(item),
             "Name": name_improve(item.name),
             "Package": to_str(item.package),
-            "ClassType": "Material" if item.name in material_classes else "Class",
+            "ClassType": "Material" if item.name in MATERIAL_CLASSES else "Class",
             "Deprecated": is_deprecated(item),
             "Psets": {},
         }
@@ -279,11 +287,7 @@ def pset_property(pset, attr, type_spec, element_index, xmi, deprecated):
         literals = [x.name for x in element_index[ifc_type] / "ownedLiteral"]
         return property_entry(attr.name, attr.markdown, ifc_type, kind, package,
                               values=literals, deprecated=deprecated)
-    element = element_index.get(ifc_type)
-    if element is None:
-        logging.warning("%s.%s: type %s not found in XMI; skipping", pset.name, attr.name, ifc_type)
-        return None
-    type_name = base_generalization(element, xmi).name
+    type_name = base_generalization(element_index[ifc_type], xmi).name
     return property_entry(attr.name, attr.markdown, type_name, kind, package,
                           description=technical_note(prop_type, ifc_type, type_name), deprecated=deprecated)
 
@@ -297,8 +301,7 @@ def attach_pset_classes(schema, classes, class_by_entity_id, element_index, xmi)
         for attr, (_, type_spec) in zip(pset.children, pset.definition, strict=True):
             prop = pset_property(pset, attr, type_spec, element_index, xmi,
                                  deprecated=pset_deprecated or is_deprecated(attr))
-            if prop is not None:
-                properties[AGGREGATION_BOUND.split(attr.name)[0]] = prop
+            properties[AGGREGATION_BOUND.split(attr.name)[0]] = prop
         for entry in targets:
             entry["Psets"][pset.name] = properties
         classes[pset.name] = {
@@ -368,21 +371,18 @@ def annotation_codes(classes):
     return {code for code in codes if len(code) >= ANNOTATABLE_MIN_LEN and not PLAIN_WORD.fullmatch(code)}
 
 
-Markup = namedtuple("Markup", ["strip", "wrap"])
-
-
 def annotation_pattern(codes):
     alternation = "|".join(re.escape(c) for c in sorted(codes, key=len, reverse=True))
-    return Markup(strip=ITALIC_WORD, wrap=re.compile(r"\b(%s)\b" % alternation))
+    return re.compile(r"\b(%s)\b" % alternation)
 
 
 # labels stay plain text: bSDD stores [[..]] literally (live has "[[1000]]")
-def strip_italics(s, pattern):
-    return pattern.strip.sub(lambda m: m.group(1), to_str(s))
+def strip_italics(s):
+    return ITALIC_WORD.sub(lambda m: m.group(1), to_str(s))
 
 
 def wrap_wikilinks(s, pattern):
-    return pattern.wrap.sub(lambda m: "[[%s]]" % m.group(0), strip_italics(s, pattern))
+    return pattern.sub(lambda m: "[[%s]]" % m.group(0), strip_italics(s))
 
 
 def pot_entry(msgid, msgstr, package):
@@ -392,13 +392,7 @@ def pot_entry(msgid, msgstr, package):
 def class_property_code(prop_code, pset_code):
     if len(prop_code) + len(pset_code) < CHAR_LIMIT:
         return prop_code + "_from_" + re.sub("Pset_|Qto_", "", pset_code)
-    # acronym form: these pairs collide under the squeeze and match live bSDD codes
-    if prop_code in ("AdjustmentDesignation", "IsCurrentTolerancePositiveOnly") and pset_code in (
-        "Pset_ProtectiveDeviceTrippingUnitTimeAdjustment",
-        "Pset_ProtectiveDeviceTrippingUnitCurrentAdjustment",
-        "Pset_ProtectiveDeviceTrippingFunctionGCurve",
-        "Pset_ProtectiveDeviceTrippingFunctionICurve",
-    ):
+    if prop_code in ACRONYM_FORM_PROPERTIES and pset_code in ACRONYM_FORM_PSETS:
         return prop_code + "_from_..." + "".join(ch for ch in pset_code if ch.isupper())
     suffix = re.sub("Pset_|Qto_", "", pset_code)
     half = (CHAR_LIMIT - len(prop_code) - len("_from_") - len("...")) // 2
@@ -473,7 +467,7 @@ def render_class_properties(code, classes, pattern, properties, to_translate):
                 seen[cp_code] = (short, pset_code)
                 cp = {"PropertyCode": short, "Code": cp_code, "PropertySet": pset_code[:CHAR_LIMIT]}
                 if prop.get("ValuesPerClass"):
-                    cp["AllowedValues"] = render_allowed_values(prop["Values"], short, pattern, to_translate)
+                    cp["AllowedValues"] = render_allowed_values(prop["Values"], short, to_translate)
                 rendered.append(cp)
                 render_property_once(short, prop, pattern, properties, to_translate)
     pin = classes[code].get("PredefinedPin")
@@ -484,10 +478,10 @@ def render_class_properties(code, classes, pattern, properties, to_translate):
     return rendered
 
 
-def render_allowed_values(values, prop_code, pattern, to_translate):
+def render_allowed_values(values, prop_code, to_translate):
     rendered = []
     for value in values:
-        description = strip_italics(value["Description"], pattern)
+        description = strip_italics(value["Description"])
         rendered.append({"Code": value["Value"][:CHAR_LIMIT], "Value": value["Value"], "Description": description})
         to_translate.append(pot_entry(prop_code + "_" + value["Value"], description, value["Package"]))
     return rendered
@@ -507,7 +501,7 @@ def render_property_once(code, prop, pattern, properties, to_translate):
     if prop.get("Deprecated"):
         rendered["Status"] = DEPRECATED_STATUS
     if prop.get("Values") and not prop.get("ValuesPerClass") and prop["Type"].lower() != "boolean":
-        rendered["AllowedValues"] = render_allowed_values(prop["Values"], code, pattern, to_translate)
+        rendered["AllowedValues"] = render_allowed_values(prop["Values"], code, to_translate)
     if prop.get("Description"):
         rendered["Description"] = wrap_wikilinks(prop["Description"], pattern)
         to_translate.append(pot_entry(code + "_DESCRIPTION", rendered["Description"], prop["Package"]))
@@ -583,7 +577,7 @@ def dictionary(doc):
     entity_names = {e.name for e in schema.entities}
     scope = in_anchor_cones(ANCHORS, entity_names, supertype_of, children_of)
 
-    classes, class_by_entity_id = entity_classes(schema.entities, scope, MATERIAL_CLASSES)
+    classes, class_by_entity_id = entity_classes(schema.entities, scope)
     expand_predefined_types(schema, classes, class_by_entity_id, doc.xmi)
     element_index = build_element_index(doc.xmi)
     attach_pset_classes(schema, classes, class_by_entity_id, element_index, doc.xmi)
