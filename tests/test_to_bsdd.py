@@ -18,6 +18,8 @@ from generators.bsdd import (
     attach_entity_attributes,
     render_class_properties,
     in_anchor_cones,
+    attach_pset_classes,
+    render_dictionary,
 )
 
 SUPERTYPE = {
@@ -177,11 +179,17 @@ def test_parent_carries_full_enum_and_child_pins_one_value():
     assert [v["Value"] for v in child_pt["AllowedValues"]] == ["SOLIDWALL"]
 
 
-def _real_schema_scope():
+def _real_schema():
     from generators.util.xmi_document import xmi_document
-    from generators.bsdd import ANCHORS, DEFAULT_SCHEMA, entity_tree, schema_items
+    from generators.bsdd import DEFAULT_SCHEMA, schema_items
 
-    schema = schema_items(xmi_document(str(DEFAULT_SCHEMA)))
+    return schema_items(xmi_document(str(DEFAULT_SCHEMA)))
+
+
+def _real_schema_scope():
+    from generators.bsdd import ANCHORS, entity_tree
+
+    schema = _real_schema()
     supertype_of, children_of = entity_tree(schema.entities)
     return in_anchor_cones(ANCHORS, {e.name for e in schema.entities}, supertype_of, children_of)
 
@@ -216,7 +224,8 @@ def test_every_document_reference_is_a_published_lexical_page():
     from generators.util.version import version_tuple
 
     version = "%s.%s" % tuple(version_tuple[:2])
-    references = {documentation_url(name, {}, version) for name in _real_schema_scope()}
+    names = _real_schema_scope() | {pset.name for pset in _real_schema().psets}
+    references = {documentation_url(name, {}, version) for name in names}
     lexical_dir = urlparse(next(iter(references))).path.rsplit("/", 1)[0].lstrip("/")
     request = urllib.request.Request(
         "https://api.github.com/repos/buildingSMART/IFC-output/git/trees/main:" + lexical_dir)
@@ -260,6 +269,37 @@ def test_type_entity_attributes_merge_onto_occurrence_class():
     assert "Shape" in classes["IfcWall"]["Psets"]["Attributes"]
 
 
+def _fake_pset(name, refs):
+    attr = SimpleNamespace(name="NetSideArea", markdown="Area of the side.")
+    return SimpleNamespace(name=name, meta={"refs": refs}, markdown_content="A _Pset_ for walls.", markdown="",
+                           package="P", children=[attr], definition=[(None, (None, {}))])
+
+
+def test_property_sets_become_group_of_properties_classes_related_to_their_targets():
+    wall = {"Parent": "", "Definition": "", "Name": "Wall", "Package": "P", "ClassType": "Class",
+            "Deprecated": False, "Psets": {}}
+    classes = {"IfcWall": wall}
+    schema = SimpleNamespace(psets=[_fake_pset("Qto_WallBaseQuantities", ["wall_id"]),
+                                    _fake_pset("Qto_Orphan", ["gone"])])
+    attach_pset_classes(schema, classes, {"wall_id": wall}, {}, None)
+
+    rendered, _, to_translate = render_dictionary(classes, NO_ANNOTATION, "4.3")
+    by_code = {c["Code"]: c for c in rendered}
+    gop = by_code["Qto_WallBaseQuantities"]
+    assert gop["ClassType"] == "GroupOfProperties"
+    assert gop["Name"] == "Wall Base Quantities"
+    assert gop["Definition"] == "A Pset for walls."
+    assert "ParentClassCode" not in gop
+    assert gop["ClassProperties"] == [{"PropertyCode": "NetSideArea", "Code": "NetSideArea_from_WallBaseQuantities",
+                                       "PropertySet": "Qto_WallBaseQuantities"}]
+    assert gop["ClassRelations"] == [{"RelationType": "HasReference", "RelatedClassUri":
+                                      "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcWall"}]
+    assert "ClassRelations" not in by_code["Qto_Orphan"]
+    assert by_code["Qto_Orphan"]["ClassProperties"]
+    assert [cp["Code"] for cp in by_code["IfcWall"]["ClassProperties"]] == ["NetSideArea_from_WallBaseQuantities"]
+    assert "Qto_WallBaseQuantities_DEFINITION" in {e["msgid"] for e in to_translate}
+
+
 @pytest.mark.integration
 def test_export_leaves_no_italic_markup_or_boolean_wikilinks(tmp_path):
     import subprocess
@@ -284,6 +324,12 @@ def test_export_leaves_no_italic_markup_or_boolean_wikilinks(tmp_path):
     logical = [p for p in doc["Properties"] if p.get("DataType") is None and "AllowedValues" in p
                and {v["Value"] for v in p["AllowedValues"]} <= {"TRUE", "FALSE", "UNKNOWN"}]
     assert not logical
+
+    class_codes = {c["Code"] for c in doc["Classes"]}
+    gops = [c for c in doc["Classes"] if c["ClassType"] == "GroupOfProperties"]
+    assert len(gops) == 760
+    uris = [r["RelatedClassUri"] for c in gops for r in c.get("ClassRelations", ())]
+    assert uris and all(uri.rsplit("/", 1)[1] in class_codes for uri in uris)
 
     for unpublished in ("IfcRelAggregates", "IfcLinearPlacement", "IfcLocalPlacement",
                         "IfcShellBasedSurfaceModel", "IfcRelAssignsToGroupByFactor"):
