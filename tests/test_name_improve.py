@@ -16,8 +16,8 @@ CASES = [
     ("pset-prefix-dropped", "Pset_WallCommon", "Wall Common"),
     ("prefix-rule-not-over-applied", "Relaxations", "Relaxations"),
     ("predefined-type-concatenation", "IfcWallSOLIDWALL", "Wall Solid Wall"),
-    ("correction-inside-compound", "IfcFacilityPartCommonBELOWGROUND", "Facility Part Common Belowground"),
-    ("no-correction-needed", "IfcFacilityPartCommonABOVEGROUND", "Facility Part Common Aboveground"),
+    ("correction-inside-compound-below", "IfcFacilityPartCommonBELOWGROUND", "Facility Part Common Below-Ground"),
+    ("correction-inside-compound-above", "IfcFacilityPartCommonABOVEGROUND", "Facility Part Common Above-Ground"),
     ("underscores-and-lowercase-connector", "WELDED_AND_INSERTABLE", "Welded and Insertable"),
 ]
 

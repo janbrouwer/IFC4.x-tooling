@@ -14,6 +14,15 @@ def test_pset_compare_reports_a_changed_pset(tmp_path):
     assert "Pset_X.xml\n==========" in text and "~~A~~ B" in text
 
 
+def test_pot_run_writes_under_bsdd_pot(monkeypatch, tmp_path):
+    from generators import bsdd, pot
+
+    entry = {"msgid": "IfcWall", "msgstr": "Wall", "package": "IfcSharedBldgElements"}
+    monkeypatch.setattr(bsdd, "dictionary", lambda doc: ({}, [entry]))
+    pot.run("doc", tmp_path)
+    assert 'msgid "IfcWall"' in (tmp_path / "bsdd" / "pot" / "IfcSharedBldgElements.pot").read_text(encoding="utf-8")
+
+
 def test_second_json_run_does_not_duplicate_hierarchy_members(monkeypatch, tmp_path):
     from generators import json as structure
 

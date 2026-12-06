@@ -111,12 +111,13 @@ jobs:
           unzip -d `python3 -c 'import site; print(site.getusersitepackages())'` /tmp/ifcopenshell_python.zip
           rm /tmp/ifcopenshell_python.zip
 
-      - name: Unit tests
+      - name: Unit and integration tests
         working-directory: ifc43
         shell: bash
         run: |
           set -euxo pipefail
           python -m pytest code/tests -q --ignore=code/tests/test_translations.py
+          python -m pytest code/tests -q --ignore=code/tests/test_translations.py -m integration
 
       - name: Generate EXPRESS, XSD, property sets, JSON and bSDD
         working-directory: ifc43/code

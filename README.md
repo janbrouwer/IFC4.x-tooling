@@ -415,6 +415,10 @@ git clone https://github.com/buildingSMART/IFC4.x-tooling IFC4.x-development/cod
 
 The site build reads two more checkouts, set up in `ci.yml`: the sample models in `examples/` next to the checkout of IFC4.x-development (without them Annex E has no example pages), and the translations: a checkout of [IFC-translations](https://github.com/buildingSMART/IFC-translations) (branch `translations`) in `translations/` next to it, or wherever `TRANSLATIONS_SRC_DIR` points.
 
+### Testing
+
+Run `python -m pytest code/tests` from the root of that checkout. Tests over the full schema are deselected by default: add `-m integration` to run them, and `-m network` for the one that asks GitHub which lexical pages are published.
+
 ### Reference data
 
 The change log compares the schema with the earlier IFC releases. `python fetch_reference_schemas.py ..` copies their EXPRESS schemas and property sets from [Standards-builds](https://github.com/buildingSMART/Standards-builds) into `reference_schemas/` of the checkout; a local checkout of Standards-builds as second argument avoids the download. The lists of deprecated entities per release are not published there and are kept in `reference_data/`.
@@ -435,10 +439,30 @@ python -m generators.express ../schemas/ifc4x3_add2.uml -o ../output/IFC.exp    
 | `xsd` | `IFC.xsd` (ifcXML schema) | `IFC.exp` |
 | `pset` | `psd/*.xml` | UML |
 | `json` | `structure.json` | UML, `psd/` |
-| `bsdd` | `bsdd/IFC.json`, `bsdd/pot/*.pot` | UML |
+| `bsdd` | `bsdd/IFC.json` (see [bSDD dictionary](#bsdd-dictionary)) | UML |
+| `pot` | `bsdd/pot/*.pot` (Crowdin sources of the bSDD terms) | UML |
 
 - `generators/__main__.py` parses the UML once and calls each step's `run(doc, output_dir)` in the order of `STEPS`.
 - Each step module also has `main(argv)`, so `python -m generators.<step>` runs it on its own.
 - Shared code lives in `generators/util/` (XMI parsing, `xmi_document`, markdown, name splitting). Scripts outside the package import it as `generators.util`.
 - A new generator is a module with `run(doc, output_dir)` and `main(argv)`, plus one entry in `STEPS`.
 - `generators.html` builds the website. It is not a step: CI runs it after `change_log.py` and the MVD scripts, which it also reads.
+
+#### bSDD dictionary
+
+The scope has no exclusion list. `ANCHORS` (`generators/bsdd.py:20`) names the entities to publish. The dictionary holds every anchor, every subtype of an anchor and every supertype of an anchor, so the inheritance chain stays unbroken. Anything else is out of scope. To publish more of the schema, add an anchor.
+
+| IFC schema | bSDD dictionary |
+|---|---|
+| Type objects (`IfcWallType`) | not published; their attributes merge onto the occurrence class (`IfcWall`) |
+| `PredefinedType` literals | child classes (`IfcWallSOLIDWALL`) pinned to that value; the name carries the entity name |
+| `USERDEFINED`, `NOTDEFINED` literals | dropped |
+| Property sets, quantity sets | `GroupOfProperties` classes with `HasReference` relations to the classes they apply to |
+| Entity attributes | properties in the pseudo-set `Attributes` |
+| Inherited psets and attributes | repeated on every subclass |
+| Property code with different value lists in different places | the list sits on each class property |
+| Deprecated entities and properties | published with Status `Inactive` |
+| `IfcMaterial`, `IfcConstructionMaterialResource` | ClassType `Material` |
+| Definition text | markup cleaned, IFC terms linked as `[[IfcWall]]`, plain words and allowed-value labels not linked |
+
+Names come from `generators/util/name_improve.py` and `generators/util/name_corrections.json`. To fix a bad name, edit `name_corrections.json`: `input_corrections` replaces a substring of the raw identifier, `token_render` fixes the rendering of one token. `tests/test_name_improve.py` holds example rows.
