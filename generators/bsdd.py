@@ -200,7 +200,7 @@ def expand_predefined_types(schema, classes, class_by_entity_id, xmi):
                 "Parent": entity.name,
                 "Definition": definition_improve(to_str(literal.markdown)),
                 "Description": PREDEFINED_TYPE_NOTE,
-                "Name": name_improve(literal.name),
+                "Name": predefined_type_name(literal.name, parent["Name"]),
                 "Package": to_str(entity.package),
                 "ClassType": "Class",
                 "Deprecated": parent["Deprecated"] or is_deprecated(literal),
@@ -209,6 +209,13 @@ def expand_predefined_types(schema, classes, class_by_entity_id, xmi):
             }
             classes[entity.name + literal.name] = child
             class_by_entity_id[literal.id] = child
+
+
+def predefined_type_name(literal_name, entity_name):
+    name = name_improve(literal_name)
+    if re.search(r"\b%s\b" % re.escape(entity_name), name, re.IGNORECASE):
+        return name
+    return "%s %s" % (name, entity_name)
 
 
 def predefined_type_property(entity, enum):

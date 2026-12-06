@@ -259,6 +259,21 @@ def test_predefined_type_children_do_not_inherit_material_classtype():
     assert classes["IfcConstructionMaterialResourceCONCRETE"]["ClassType"] == "Class"
 
 
+def test_predefined_type_names_carry_the_entity_name_unless_they_already_do():
+    def children_of(entity_name, literal_name):
+        predefined_attr = SimpleNamespace(name="PredefinedType", node=SimpleNamespace(resolve=lambda key: "enum_id"))
+        entity = _fake_entity(entity_name, children=[predefined_attr])
+        enum = SimpleNamespace(children=[SimpleNamespace(name=literal_name, markdown="", id="lit")])
+        schema = SimpleNamespace(entities=[entity], enumerations={"E": enum})
+        xmi = SimpleNamespace(by_id={"enum_id": SimpleNamespace(name="E")})
+        classes, by_id = entity_classes([entity], {entity_name}, set())
+        expand_predefined_types(schema, classes, by_id, xmi)
+        return classes[entity_name + literal_name]["Name"]
+
+    assert children_of("IfcWall", "SOLIDWALL") == "Solid Wall"
+    assert children_of("IfcBeam", "HOLLOWCORE") == "Hollow Core Beam"
+
+
 def test_type_entity_attributes_merge_onto_occurrence_class():
     literal = SimpleNamespace(name="A", markdown="", id="l")
     enum = SimpleNamespace(type="ENUM", name="IfcFooEnum", children=[literal])
