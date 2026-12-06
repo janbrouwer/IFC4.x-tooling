@@ -261,7 +261,8 @@ def test_export_leaves_no_italic_markup_or_boolean_wikilinks(tmp_path):
     from generators.bsdd import DEFAULT_SCHEMA, REPO_ROOT
 
     code_dir = REPO_ROOT / "code"
-    subprocess.run([sys.executable, "to_bsdd.py", str(DEFAULT_SCHEMA), str(tmp_path)], cwd=code_dir, check=True)
+    subprocess.run([sys.executable, "-m", "generators.bsdd", str(DEFAULT_SCHEMA), "--output", str(tmp_path)], cwd=code_dir, check=True)
+    subprocess.run([sys.executable, "-m", "generators.pot", str(DEFAULT_SCHEMA), "--output", str(tmp_path)], cwd=code_dir, check=True)
 
     import json
 
@@ -285,3 +286,12 @@ def test_export_leaves_no_italic_markup_or_boolean_wikilinks(tmp_path):
                for m in re.finditer(r'^msgstr "(.+)"$', pot.read_text(encoding="utf-8"), re.M)]
     assert msgstrs
     assert not any(ITALIC_MARKUP.search(msgstr) for msgstr in msgstrs)
+
+
+def test_release_date_falls_back_to_today_without_git_history():
+    from datetime import datetime
+
+    from generators.bsdd import release_date
+
+    assert release_date("20240131") == "2024-01-31"
+    assert release_date("UNDATED") == datetime.today().strftime(r"%Y-%m-%d")
