@@ -654,6 +654,7 @@ class StaticTemplateRenderer(markdown_mixin):
             content=html,
             number="",
             entity=safe_prop,
+            dfn=mdp.readable_title(markdown),
             translations=translations,
             path=self._repo_relative(path),
         )
@@ -1380,6 +1381,7 @@ class StaticTemplateRenderer(markdown_mixin):
         has_description = values[0] == values[0].upper()
         if has_description:
             soup = BeautifulSoup(self.process_markdown(resource, mdc))
+            readable_names = mdp.readable_item_names(mdc)
             described_values = []
             for value in values:
                 description = None
@@ -1392,7 +1394,7 @@ class StaticTemplateRenderer(markdown_mixin):
                             break
                         description.append(sibling)
                     description = str(description)
-                described_values.append({"name": value, "description": description})
+                described_values.append({"name": value, "readable_name": readable_names.get(value), "description": description})
             values = described_values
         return {"number": self.numberer.generate(), "has_description": has_description, "schema_values": values}
 
@@ -1489,6 +1491,7 @@ class StaticTemplateRenderer(markdown_mixin):
                 definition_number=definition_number,
                 definition=self.get_definition(resource, markdown),
                 entity=resource,
+                dfn=mdp.readable_title(markdown),
                 path=self._repo_relative(path),
                 entity_inheritance=self.get_entity_inheritance(resource),
                 attributes=self.get_attributes(resource, builder),
@@ -1515,6 +1518,7 @@ class StaticTemplateRenderer(markdown_mixin):
                 number=index,
                 definition_number=definition_number,
                 entity=resource,
+                dfn=mdp.readable_title(markdown),
                 path=self._repo_relative(path),
                 applicability=self.get_applicability(resource),
                 properties=self.get_properties(resource, markdown),
@@ -1530,6 +1534,7 @@ class StaticTemplateRenderer(markdown_mixin):
             number=index,
             definition_number=definition_number,
             entity=resource,
+            dfn=mdp.readable_title(markdown),
             path=self._repo_relative(path),
             type_values=self.get_type_values(resource, markdown),
             formal_propositions=self.get_formal_propositions(resource, builder),
