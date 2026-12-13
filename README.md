@@ -9,8 +9,6 @@ This repository contains the code for maintenance and conversion of the IFC 4.x 
 The documentation server is a website for viewing the IFC documentation.
 View it live at http://ifc43-docs.standards.buildingsmart.org/
 
-![Website screenshot](website-screenshot.png)
-
 This website has the following features:
 
  - Allows the IFC documentation to be generated without the need for proprietary
