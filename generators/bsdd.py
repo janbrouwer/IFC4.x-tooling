@@ -335,7 +335,7 @@ def generate_definitions():
                 else:
                     di["Definition"] = definition_improve(to_str(item.markdown_content))
                 # add human-readable name
-                di["Name"] = name_improve(item.name)
+                di["Name"] = item.readable_name
                 di["Guid"] = guid_by_id(item.id)
                 di["Package"] = to_str(item.package)  # solely to split POT files
                 entities.append(item)
@@ -365,9 +365,7 @@ def generate_definitions():
                             "Technical note: Because this class is a 'Predefined Type' in IFC, meaning a specialisation"
                             " of its parent class, in IFC it should be represented by the parent class."
                         )
-                        # add human-readable name, by identifying words in all-caps phrase
-                        # (right now the words are hardcoded)
-                        di["Name"] = name_improve(c.name)
+                        di["Name"] = c.readable_name
                         di["Guid"] = guid_by_id(c.id)
                         di["Package"] = to_str(
                             entity.package
@@ -494,9 +492,7 @@ def generate_definitions():
                     )
 
                     di["Psets"][pset.name]["Properties"][a.name]["Type"] = type_name
-                    di["Psets"][pset.name]["Properties"][a.name]["Name"] = name_improve(
-                        a.name
-                    )
+                    di["Psets"][pset.name]["Properties"][a.name]["Name"] = a.readable_name
                     # remove value explanation from the definition
                     di["Psets"][pset.name]["Properties"][a.name]["Definition"] = re.sub(
                         r":\s*[A-Z]{2,}.*",
