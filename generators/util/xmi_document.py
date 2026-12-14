@@ -19,7 +19,8 @@ from typing import Union
 from . import xmi
 import express
 
-from .md import markdown_attribute_parser
+from .md import markdown_attribute_parser, readable_item_names, readable_title
+from .name_improve import name_improve
 
 import logging
 logging.basicConfig(level=logging.WARNING, stream=sys.stdout)
@@ -200,6 +201,7 @@ class xmi_item:
                     if any(h):
                         lines = lines[h.index(True) + 1:]
                         break
+                lines = [ln for ln in lines if not ln.startswith("<dfn>")]
                 empty = [len(ln.strip()) == 0 for ln in lines]
                 if any(empty):
                     lines = lines[empty.index(True) + 1:]
@@ -259,6 +261,20 @@ class xmi_item:
     mdtype = property(_mdtype)
     markdown_filename = property(_get_markdown_filename)
     markdown_content = property(lambda s: s._get_markdown(content=True))
+
+    def _get_readable_name(self):
+        fn = self.markdown_filename if self.node else None
+        if fn and Path(fn).exists():
+            text = Path(fn).read_text(encoding='utf-8')
+            if self.is_sub_element():
+                dfn = readable_item_names(text).get(self.name)
+            else:
+                dfn = readable_title(text)
+            if dfn:
+                return dfn
+        return name_improve(self.name)
+
+    readable_name = property(_get_readable_name)
     
 class xmi_document:
 

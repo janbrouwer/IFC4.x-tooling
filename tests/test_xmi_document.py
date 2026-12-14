@@ -1,6 +1,8 @@
+from types import SimpleNamespace
+
 import pytest
 
-from generators.util.xmi_document import xmi_document
+from generators.util.xmi_document import xmi_document, xmi_item
 
 # IfcBuiltSystem has no type class in the Object Typing concept
 OBJECT_TYPING = {"IfcElementAssembly": "IfcElementAssemblyType", "IfcWall": "IfcWallType"}
@@ -66,3 +68,17 @@ def test_type_driven_only_keeps_type_classes_with_their_own_predefined_types(tmp
 
 def test_occurrence_driven_set_gets_no_type_classes(tmp_path):
     assert _applicable_classes(tmp_path, "PSET_OCCURRENCEDRIVEN", [SYSTEM, VAULT, FACE]) == [SYSTEM, VAULT, FACE]
+
+
+def _readable_name(tmp_path, text, name, is_item):
+    page = tmp_path / "page.md"
+    page.write_text(text, encoding="utf-8")
+    item = SimpleNamespace(node=True, markdown_filename=str(page), name=name, is_sub_element=lambda: is_item)
+    return xmi_item.readable_name.fget(item)
+
+
+def test_readable_name_comes_from_dfn_else_from_the_code(tmp_path):
+    page = "# IfcWall\n<dfn>Hand Named Wall</dfn>\n\n## Items\n\n### SOLIDWALL\n<dfn>Hand Named Item</dfn>\n\n### PLAIN\n\nPlain.\n"
+    assert _readable_name(tmp_path, page, "IfcWall", False) == "Hand Named Wall"
+    assert _readable_name(tmp_path, page, "SOLIDWALL", True) == "Hand Named Item"
+    assert _readable_name(tmp_path, page, "PLAIN", True) == "Plain"
